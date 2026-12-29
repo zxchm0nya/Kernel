@@ -1,0 +1,49 @@
+.project-panel {
+  width:min(1400px,95vw); height:91vh; max-width:none; max-height:none;
+  background:#17181c; color:#e3e4e9; border:1px solid #393a42; border-radius:15px;
+  margin:auto; padding:0; overflow:hidden; font-size:13px; box-shadow:0 24px 84px #0008;
+}
+.project-panel[open] {display:flex; flex-direction:column}
+.project-panel::backdrop {background:#080a10aa; backdrop-filter:blur(4px)}
+.project-panel [hidden] {display:none!important}
+.project-panel header {display:flex;align-items:center;gap:6px;padding:8px 12px; border-bottom:1px solid #ffffff13;flex-shrink:0}
+.project-panel>header {padding:12px;background:#202126}
+.project-panel header>span,.project-panel header>strong {flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.project-panel>header>span {direction:rtl;margin:0 15px;color:#a4a7b3;text-align:right}
+.project-panel button {cursor:pointer; background:transparent; color:#c6c8d1; display:inline-flex;align-items:center;gap:7px;
+  border:none; border-radius:7px; padding:7px 9px; font:inherit; white-space:nowrap}
+.project-panel button:not(:disabled):hover,.project-panel button.selected {background:#ffffff10;color:#fff}
+.project-panel button:disabled {opacity:.44;cursor:default}
+.project-panel button:focus-visible {outline:1px solid #98bafa}
+.project-panel section {flex:1;min-height:0}
+.project-files {display:grid;grid-template-columns:clamp(205px,22vw,320px) minmax(0,1fr)}
+.project-files aside {overflow:auto;border-right:1px solid #ffffff15;background:#1b1c21;padding-bottom:15px}
+.project-files aside header {position:sticky;top:0;z-index:1;background:#1b1c21}
+.project-files ul {padding:0;margin:0;list-style:none}
+.project-files ul ul {padding-left:13px}
+.project-files aside li button {width:100%;gap:5px;border-radius:0}
+.project-files li svg {flex-shrink:0;color:#a6b0c4}
+.project-files li span {overflow:hidden;text-overflow:ellipsis;text-align:left;min-width:0}
+.project-files li button {max-width:100%;white-space:nowrap;overflow:hidden}
+.project-files aside>ul li button span {display:block;width:100%;line-height:1.55}
+.project-files aside>ul li button {padding:8px 13px}
+.project-files aside>ul li button span::first-line {color:#afceff}
+.project-files small {display:block;color:#aaafbc;padding:12px 22px}
+.project-files input {width:calc(100% - 24px);margin:8px 12px;padding:7px;color:inherit;background:#121316;border:1px solid #669ad6;border-radius:6px}
+.project-files article,.terminal-container {display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.project-files article header button:not(:disabled),.project-diff header button:not(:disabled) {background:#ffffff0e;color:#afceff}
+.editor-host,.project-terminal {min-height:0;flex:1;overflow:hidden}
+.editor-host>div {height:100%;font:14px/1.6 Consolas,monospace}
+.project-empty {display:grid;place-items:center;color:#9399ab}
+.project-terminal {padding:10px;background:#121316}
+.project-error {padding:10px 16px;color:#ffbeba;background:#402428}
+.project-diff {padding:0 22px 30px;overflow:auto}
+.project-diff>header {background:#17181c;position:sticky;top:0;min-height:55px}
+.project-diff>div {margin-top:16px;border:1px solid #ffffff18;background:#121316;border-radius:10px;overflow:hidden}
+.project-diff pre {margin:0;padding:10px 0;overflow:auto;font:14px/1.6 Consolas,monospace}
+.project-diff pre div {width:max-content;min-width:100%}
+.project-diff pre span {display:block;padding:0 16px}
+.project-diff .added {background:#143124;color:#9fe3b8}
+.project-diff .removed {background:#381e27;color:#ffafb7}
+.project-diff .hunk {background:#19253a;color:#a5c8ef}
+

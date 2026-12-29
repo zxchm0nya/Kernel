@@ -1,0 +1,88 @@
+name: Prepare signed Community artifacts
+on:
+  workflow_dispatch:
+    inputs:
+      base:
+        description: Previous unique X.Y.Z tag (legacy vX.Y.Z accepted), empty for full installer
+        required: false
+        type: string
+permissions:
+  contents: read
+jobs:
+  package:
+    if: github.ref == 'refs/heads/main' && github.ref_protected && github.repository == 'zxchm0nya/Kernel'
+    concurrency: kernel-community-sign
+    runs-on: windows-latest
+    timeout-minutes: 40
+    environment: release-review
+    env:
+      UPDATE_CHANNEL: ${{ vars.UPDATE_CHANNEL }}
+      UPDATE_ORIGIN: ${{ vars.UPDATE_ORIGIN }}
+      UPDATE_PUBLIC_KEY: ${{ vars.UPDATE_PUBLIC_KEY }}
+      SIGN_SUBJECT: ${{ vars.SIGN_SUBJECT }}
+      SIGN_PUBLISHER: ${{ vars.SIGN_PUBLISHER }}
+      BASE: ${{ inputs.base }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci
+      - run: npm audit --audit-level=moderate
+      - run: node -e "require('electron')"
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run test:account
+        timeout-minutes: 5
+      - run: npm run build
+      - run: npx --no-install playwright-core install chromium
+      - run: npm run test:ui
+      - run: npm run test:desktop
+        timeout-minutes: 6
+      - run: ./ci/hello.ps1
+      - run: node ci/notices.mjs
+      - run: npm sbom --sbom-format cyclonedx --omit dev --package-lock-only > generated/sbom.cdx.json
+      - run: node ci/release.mjs configure
+      - name: Reject existing release aliases and ambiguous base tags
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node ci/check-tags.mjs
+          if ($LASTEXITCODE) { throw 'Release tag preflight failed' }
+          if ($env:BASE) {
+            gh release download $env:BASE -D previous -p kernel-base.asar -p kernel.json
+            if ($LASTEXITCODE) { throw 'Base download failed' }
+          }
+      - run: ./ci/sign-tools.ps1
+      - run: node ci/windows.cjs
+        env:
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          SIGN_ENDPOINT: ${{ vars.SIGN_ENDPOINT }}
+          SIGN_ACCOUNT: ${{ vars.SIGN_ACCOUNT }}
+          SIGN_PROFILE: ${{ vars.SIGN_PROFILE }}
+      - run: ./ci/verify-signatures.ps1
+      - run: |
+          if ($env:BASE) { node ci/release.mjs package previous }
+          else { node ci/release.mjs package }
+          if ($LASTEXITCODE) { throw "Packaging failed" }
+          node ci/artifacts.mjs sign release/verified previous
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+      - run: node ci/artifacts.mjs verify release/verified previous
+      - name: Install and reinstall the verified signed setup
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: ./ci/install-smoke.ps1 -SignedReview
+        timeout-minutes: 9
+      - run: node ci/artifacts.mjs verify release/verified previous
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: private-release-review
+          path: release/verified
+          retention-days: 7
+          if-no-files-found: error

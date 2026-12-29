@@ -1,0 +1,72 @@
+name: Community checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  update-runtime:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - if: runner.os == 'Windows'
+        run: node -e "require('electron')"
+      - run: ./ci/sign-tools.ps1
+      - run: node --test scripts/windows-update.e2e.mjs
+        env:
+          KERNEL_TEST_RUNTIME: stock
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - if: runner.os == 'Windows'
+        run: node -e "require('electron')"
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run test:account
+        timeout-minutes: 5
+      - run: npm run build
+      - if: runner.os == 'Windows'
+        run: npx --no-install playwright-core install chromium
+      - run: npm run test:ui
+      - if: runner.os == 'Windows'
+        run: npm run test:desktop
+        timeout-minutes: 6
+      - if: runner.os == 'Windows'
+        run: ./ci/hello.ps1
+      - if: runner.os == 'Windows'
+        run: npm run desktop:build -- --publish never
+      - if: runner.os == 'Windows'
+        run: |
+          if (!(Test-Path release/win-unpacked/resources/updates/KernelHello.exe)) { throw 'Missing Hello helper' }
+          if (!(Test-Path release/win-unpacked/resources/updates/restart.cjs)) { throw 'Missing updater' }
+      - if: runner.os == 'Windows'
+        run: node --test scripts/windows-update.e2e.mjs
+      - if: runner.os == 'Windows'
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: ./ci/install-smoke.ps1
+        timeout-minutes: 9

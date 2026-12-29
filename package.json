@@ -1,0 +1,132 @@
+{
+  "name": "kernel-local-ai",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Локальная среда для AI-агентов: модели, навыки, инструменты и интернет",
+  "engines": {
+    "node": "^24.15.0 || >=26.0.0"
+  },
+  "scripts": {
+    "dev": "concurrently -k -n API,WEB -c green,cyan \"node --watch server/index.mjs\" \"vite --config web/vite.config.ts\"",
+    "dev:demo": "concurrently -k -n MOCK,API,WEB -c magenta,green,cyan \"node scripts/mock-model.mjs\" \"node --watch server/index.mjs\" \"vite --config web/vite.config.ts\"",
+    "build": "vite build --config web/vite.config.ts",
+    "test": "node --test scripts/*.test.mjs",
+    "typecheck": "tsc --noEmit -p web/tsconfig.json",
+    "start": "node server/index.mjs",
+    "desktop": "electron .",
+    "desktop:build": "npm run build && node ci/notices.mjs && node scripts/desktop-build.cjs",
+    "mock": "node scripts/mock-model.mjs",
+    "test:account": "node --test account/*.test.mjs",
+    "account": "node account/server.mjs",
+    "test:ui": "node --test scripts/ui.e2e.mjs",
+    "smoke": "node --test scripts/lifecycle.test.mjs",
+    "test:desktop": "node --test scripts/desktop.e2e.mjs",
+    "account:backup": "node account/backup.mjs"
+  },
+  "main": "electron/main.cjs",
+  "build": {
+    "npmRebuild": false,
+    "appId": "local.forge.ai",
+    "productName": "Kernel",
+    "publish": null,
+    "asar": true,
+    "asarUnpack": [
+      "node_modules/node-pty/**/*"
+    ],
+    "files": [
+      "electron/**/*",
+      "!node_modules/node-pty/{deps,src,scripts,third_party,typings}/**/*",
+      "!node_modules/node-pty/prebuilds/{darwin-*,linux-*,win32-arm64}/**/*",
+      "server/**/*",
+      "dist/**/*",
+      "package.json"
+    ],
+    "directories": {
+      "output": "release"
+    },
+    "win": {
+      "icon": "build/kernel.ico",
+      "target": [
+        "nsis"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowElevation": true,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "include": "build/installer.nsh"
+    },
+    "extraResources": [
+      {
+        "from": "updates",
+        "to": "updates",
+        "filter": [
+          "*.cjs",
+          "config.json",
+          "KernelHello.exe"
+        ]
+      },
+      {
+        "from": "generated",
+        "to": "licenses",
+        "filter": [
+          "THIRD-PARTY-NOTICES.txt",
+          "dependencies.json"
+        ]
+      }
+    ]
+  },
+  "dependencies": {
+    "@codemirror/lang-css": "^6.3.1",
+    "@codemirror/lang-html": "^6.4.12",
+    "@codemirror/lang-javascript": "^6.2.5",
+    "@codemirror/lang-json": "^6.0.2",
+    "@codemirror/lang-python": "^6.2.1",
+    "@uiw/react-codemirror": "^4.25.16",
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/xterm": "^6.0.0",
+    "diff": "^10.0.1",
+    "express": "^4.21.2",
+    "highlight.js": "^11.10.0",
+    "ipaddr.js": "2.5.0",
+    "linkedom": "0.18.15",
+    "lucide-react": "^0.468.0",
+    "node-pty": "^1.1.0",
+    "qrcode.react": "^4.2.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-markdown": "^9.0.1",
+    "rehype-highlight": "^7.0.1",
+    "remark-gfm": "^4.0.0",
+    "undici": "7.30.2",
+    "yaml": "2.9.1",
+    "yauzl": "^3.4.0",
+    "yazl": "^3.3.1"
+  },
+  "devDependencies": {
+    "@simplewebauthn/server": "^13.3.3",
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^4.3.4",
+    "concurrently": "^9.1.2",
+    "electron": "45.8.2",
+    "electron-builder": "^26.0.12",
+    "otpauth": "^9.6.0",
+    "playwright-core": "^1.66.1",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.3"
+  },
+  "overrides": {
+    "cross-spawn@7": "7.1.1",
+    "tar@7": "8.2.3",
+    "minimatch@>=7 <11": "11.0.28",
+    "semver@7": "7.8.6",
+    "htmlparser2": {
+      "domutils": "4.1.2"
+    },
+    "node-gyp@12": "13.2.0"
+  }
+}
