@@ -45,15 +45,19 @@ async function nvidiaInfo() {
 }
 
 async function installRuntime(kind, supportedCuda) {
-  if (process.platform === "darwin") {
-    const binary = path.resolve(path.dirname(process.execPath), "../Resources/llama/llama-server");
+  if (process.platform === "darwin" || (process.platform === "linux" && process.arch === "x64")) {
+    const resources = process.platform === "darwin" ? "../Resources" : "resources";
+    const binary = path.resolve(path.dirname(process.execPath), resources, "llama/llama-server");
     await fs.access(binary, fs.constants.X_OK).catch(() => {
-      throw Error("Движок llama.cpp не найден. Установите Kernel.app из DMG или подключите совместимый сервер.");
+      throw Error("Движок llama.cpp не найден. Установите Kernel из пакета для вашей ОС или подключите совместимый сервер.");
     });
-    return { macBinary: binary };
+    return { bundledBinary: binary };
   }
   if (process.platform!=="win32" || process.arch!=="x64") throw Error("Для встроенного движка нужна Windows x64");
-  return prepareRuntime(DATA_DIR,pinnedRuntime(kind,supportedCuda));
+  const spec = pinnedRuntime(kind, supportedCuda);
+  const dir = path.join(path.dirname(process.execPath), "resources", "llama");
+  if (kind === "cpu" && await fs.lstat(dir).catch(() => null)) return { dir, files: spec.files };
+  return prepareRuntime(DATA_DIR, spec);
 }
 
 function availablePort() {
@@ -111,16 +115,16 @@ async function startServer(modelPath, requestedContext, runtime, kind, { quantiz
   }
 
   let stderr = "";
-  const executable = runtime.macBinary || await verifyRuntime(runtime.dir, runtime.files);
+  const executable = runtime.bundledBinary || await verifyRuntime(runtime.dir, runtime.files);
   const child = spawn(executable, args, {
     cwd: path.dirname(executable),
     windowsHide: true,
     stdio: ["ignore", "ignore", "pipe"],
     env: {
-      ...(process.platform === "darwin" ? { HOME: process.env.HOME, TMPDIR: process.env.TMPDIR } : {}),
+      ...(process.platform !== "win32" ? { HOME: process.env.HOME, TMPDIR: process.env.TMPDIR } : {}),
       SystemRoot:process.env.SystemRoot,
       TEMP:process.env.TEMP, TMP:process.env.TMP,
-      PATH: process.platform === "darwin" ? "/usr/bin:/bin" : [path.dirname(executable),path.join(process.env.SystemRoot,"System32")].join(path.delimiter),
+      PATH: process.platform !== "win32" ? "/usr/bin:/bin" : [path.dirname(executable),path.join(process.env.SystemRoot,"System32")].join(path.delimiter),
     },
   });
   processHandle = child;
@@ -248,7 +252,7 @@ async function ensureLlamaCppServerUnlocked(model) {
 
   const nvidia = await nvidiaInfo();
   const forced = String(process.env.FORGE_LLAMA_RUNTIME || "").toLowerCase();
-  const kinds = process.platform === "darwin" && process.arch === "arm64" && forced !== "cpu" ? ["metal", "cpu"] :
+  const kinds = process.platform === "linux" ? ["cpu"] : process.platform === "darwin" && process.arch === "arm64" && forced !== "cpu" ? ["metal", "cpu"] :
     forced === "cpu"
       ? ["cpu"]
       : forced === "cuda"

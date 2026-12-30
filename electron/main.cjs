@@ -204,7 +204,7 @@ function launchBackend() {
         KERNEL_SETTINGS_KEY:"", KERNEL_API_TOKEN:"",
         FORGE_DATA_DIR: path.join(userData, "data"),
         FORGE_WORKSPACE_DIR: path.join(process.env.KERNEL_APP_DATA_DIR ? userData : app.getPath("documents"), "Kernel Workspace"),
-        KERNEL_SKILLS_DIR: path.join(process.env.KERNEL_APP_DATA_DIR || process.platform === "darwin" ? userData : path.dirname(app.getPath("exe")), "skills"),
+        KERNEL_SKILLS_DIR: path.join(process.env.KERNEL_APP_DATA_DIR || process.platform !== "win32" ? userData : path.dirname(app.getPath("exe")), "skills"),
       },
       stdio: ["ignore", "pipe", "pipe", "ipc"],
     });
@@ -565,7 +565,7 @@ function stopBackend() {
 }
 
 app.whenReady().then(async () => {
-  if (app.isPackaged && ["win32", "darwin"].includes(process.platform) && !app.requestSingleInstanceLock()) return app.quit();
+  if (app.isPackaged && !app.requestSingleInstanceLock()) return app.quit();
   if (app.isPackaged && process.platform === "win32") {
     const { installing } = require(path.join(process.resourcesPath,"updates","core.cjs"));
     if (installing(process.resourcesPath,process.env.KERNEL_UPDATE_BOOT || process.env.KERNEL_UPDATE_OWNER)) {
