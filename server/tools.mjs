@@ -1322,6 +1322,7 @@ export async function executeTool(name, rawArgs, ctx) {
       });
       const attachment = await saveUpload(generated.buffer, {
         name: `generated-${Date.now()}.png`,
+        threadId: ctx.thread?.id,
         mimeType: generated.mimeType,
       });
       return {

@@ -151,6 +151,9 @@ async function validateRestored(root) {
     const thread = JSON.parse(await fs.readFile(path.join(root, file), "utf8"));
     if (!safeThreadId(thread?.id) || path.basename(file, ".json") !== thread.id || !thread.messages || typeof thread.messages !== "object") throw new Error(`Повреждён файл чата ${path.basename(file)}`);
     for (const message of Object.values(thread.messages)) {
+      for (const part of message.parts || []) {
+        if (isUploadId(part.data?.imageId)) owners.set(part.data.imageId, thread.id);
+      }
       for (const file of message.attachments || []) {
         if (!file.id) continue;
         if (!isUploadId(file.id) || (owners.has(file.id) && owners.get(file.id) !== thread.id)) {

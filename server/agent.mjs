@@ -681,7 +681,7 @@ export async function runAgent({
     for (let m = checkpoint; m && !seen.has(m.id); m = thread.messages[m.resumedFrom]) {
       seen.add(m.id);
       for (const p of m.parts || []) {
-        if (p.type === "tool" && p.status === "done" && p.tool !== "read_skill") {
+        if (p.type === "tool" && p.status === "done" && p.tool !== "read_skill" && p.tool !== "read_attachment") {
           successfulMutations.add(p.tool + ":" + JSON.stringify(p.input || {}));
           evidence.push(p.tool + " " + (p.data?.path || "") + " " + p.output?.slice(0, 500));
         }
@@ -1133,7 +1133,8 @@ export async function runAgent({
             imageQueries.add(queryKey);
             if (!result.ok && (++imageFailures >= 2 || result.data?.denied)) finalOnly = true;
           }
-          part.output = result.output || "";
+          // The selected model receives the chunk below. Do not duplicate file bytes in activity history.
+          part.output = call.name === "read_attachment" && result.ok ? "Фрагмент прочитан" : result.output || "";
           part.data = result.data;
           if (call.name === "web_search" && result.data?.query && result.data.query !== call.arguments.query) {
             part.title = toolMeta(call.name, { query: result.data.query }).title;
