@@ -130,6 +130,8 @@ export const api = {
       xhr.send(file);
     }),
 
+  draftFile: (id: string) => request<{attachment: Attachment}>(`/api/uploads/${id}?draft=1`),
+
   deleteUpload: (id: string) =>
     request<{ ok: boolean }>(`/api/uploads/${id}`, { method: "DELETE" }),
 

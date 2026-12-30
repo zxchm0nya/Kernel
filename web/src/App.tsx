@@ -129,6 +129,12 @@ export default function App() {
     preferences.setItem("kernel.drafts", entries.length ? JSON.stringify(Object.fromEntries(entries)) : null);
   }, [drafts]);
   const [attachments, setAttachments] = useState<Record<string, Attachment[]>>({});
+  useEffect(() => {
+    if (!bootstrap) return;
+    const ids = Object.entries(attachments).filter(([, files]) => files.length)
+      .map(([key, files]) => [key, files.map(file => file.id)]);
+    preferences.setItem("kernel.draftFiles", ids.length ? JSON.stringify(Object.fromEntries(ids)) : null);
+  }, [attachments, bootstrap]);
   const [uploading, setUploading] = useState<Record<string, UploadProgress>>({});
   const [draftModelId, setDraftModelId] = useState<string | null>(null);
   const [draftWorkspace, setDraftWorkspace] = useState<string | null>(null);
@@ -281,6 +287,23 @@ export default function App() {
       try {
         const data = await api.bootstrap();
         if (cancelled) return;
+        // Restore IDs only after checking the current profile and draft state on disk.
+        const restored: Record<string, Attachment[]> = {};
+        try {
+          const saved = JSON.parse(preferences.getItem("kernel.draftFiles") || "{}");
+          for (const [key, ids] of Object.entries(saved)) {
+            if (key !== "new" && !data.threads.some(item => item.id === key)) continue;
+            if (!Array.isArray(ids)) continue;
+            for (const id of ids.slice(0, 10)) {
+              if (cancelled) return;
+              if (typeof id !== "string" || !/^file_[0-9a-f]{16}$/.test(id)) continue;
+              const result = await api.draftFile(id).catch(() => null);
+              if (result) (restored[key] ??= []).push(result.attachment);
+            }
+          }
+        } catch { /* Ignore damaged local draft preferences. */ }
+        if (cancelled) return;
+        setAttachments(restored);
         setBootstrap(data);
         setThreads(data.threads);
         setRunningIds(new Set(data.runningThreadIds));
@@ -406,6 +429,10 @@ export default function App() {
         }));
         progress(0);
         const uploaded = await api.uploadFile(file, controller.signal, progress);
+        if (controller.signal.aborted) {
+          await api.deleteUpload(uploaded.id!).catch(() => {});
+          break;
+        }
         total += uploaded.size;
         setAttachments(current => ({ ...current, [key]: [...(current[key] || []), uploaded] }));
       } catch (err) {
@@ -924,6 +951,14 @@ export default function App() {
     try {
       await api.deleteThread(deleteTarget.id);
       uploading[deleteTarget.id]?.cancel();
+      for (const file of attachments[deleteTarget.id] || []) {
+        if (file.id) void api.deleteUpload(file.id).catch(() => {});
+      }
+      setAttachments(current => {
+        const next = { ...current };
+        delete next[deleteTarget.id];
+        return next;
+      });
       await window.forgeDesktop?.closeThreadPreviews(deleteTarget.id).catch(() => {
         notify("Не удалось закрыть предпросмотр. Перезапустите Kernel.", "error");
       });

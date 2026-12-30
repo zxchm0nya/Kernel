@@ -6,6 +6,8 @@ import path from "node:path";
 import os from "node:os";
 import { once } from "node:events";
 import http from "node:http";
+import yazl from "yazl";
+import { buffer } from "node:stream/consumers";
 import { closeFixture } from "./desktop-cleanup.mjs";
 
 test("Electron drop, remove, send with text, file-only send and reload", { timeout: process.env.KERNEL_TEST_LARGE_UPLOAD ? 600000 : 95000 }, async t => {
@@ -79,6 +81,16 @@ test("Electron drop, remove, send with text, file-only send and reload", { timeo
   await page.locator('.composer input[type="file"]').setInputFiles({name:"extra.ts",mimeType:"text/plain",buffer:Buffer.from("remove me")});
   await page.getByLabel("Убрать extra.ts").click();
   assert.equal(await card.count(),1);
+  await input.evaluate(el => {
+    const data = new DataTransfer();
+    data.items.add(new File(["clipboard fixture"],"paste.md",{type:"text/markdown"}));
+    el.dispatchEvent(new ClipboardEvent("paste",{clipboardData:data,bubbles:true,cancelable:true}));
+  });
+  await page.getByLabel("Убрать paste.md").click();
+  await page.reload();
+  await card.waitFor();
+  assert.equal(await card.locator(".attachment-card-name").innerText(), "данные.CSV");
+  assert.equal(await input.inputValue(),"Прочитай файл данные.CSV");
   await input.press("Enter");
   const sent = page.locator(".user-attachments .attachment-card");
   await sent.first().waitFor();
@@ -86,6 +98,15 @@ test("Electron drop, remove, send with text, file-only send and reload", { timeo
   await page.locator(".composer .send-btn").waitFor();
   assert.equal(await card.count(),0);
   assert.ok((await sent.first().boundingBox()).y < (await page.locator(".user-bubble").boundingBox()).y);
+  const saved = path.join(root,"saved.csv");
+  await app.evaluate(({session}, destination) => {
+    session.defaultSession.once("will-download", (_,item) => item.setSavePath(destination));
+  },saved);
+  await sent.first().click();
+  for (let i=0; i<80 && !await fs.stat(saved).catch(() => null); i++) {
+    await new Promise(resolve => setTimeout(resolve,100));
+  }
+  assert.equal(await fs.readFile(saved,"utf8"), await fs.readFile(file,"utf8"));
   await page.locator(".composer input[type=file]").setInputFiles(file);
   await card.waitFor();
   await page.locator(".send-btn").click();
@@ -158,4 +179,15 @@ test("Electron drop, remove, send with text, file-only send and reload", { timeo
   console.log("Verified bytes",size,"elapsed ms",Date.now()-started);
   assert.ok(!(await fs.readdir(dir)).some(f => f.endsWith(".part")));
   assert.equal((await fs.readdir(path.join(dir,"uploads"))).filter(f => f.endsWith(".bin")).length,3);
+
+  const doc = new yazl.ZipFile();
+  doc.addBuffer(Buffer.from("<w:document><w:p><w:r><w:t>Document fixture 928</w:t></w:r></w:p></w:document>"),"word/document.xml");
+  doc.end();
+  await picker.setInputFiles({name:"report.docx", mimeType:"application/octet-stream",buffer:await buffer(doc.outputStream)});
+  await card.waitFor();
+  await page.locator(".send-btn").click();
+  await sent.nth(3).waitFor();
+  await page.locator(".composer .send-btn").waitFor();
+  assert.match(received.at(-1).messages.at(-1).content,/Document fixture 928/);
+  assert.doesNotMatch(JSON.stringify(received),/clipboard fixture|remove me/);
 });

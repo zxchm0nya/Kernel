@@ -7,7 +7,7 @@ module.exports = function registerPreferences(app, ipcMain, trusted) {
   const file = path.join(app.getPath("userData"), "interface.json");
   const values = new Map();
   const valid = key => typeof key === "string" &&
-    /^(?:forge\.(?:sidebar|draftModel)|kernel\.(?:drafts|profile|preview\.thr_[a-z0-9]{8,32}))$/i.test(key);
+    /^(?:forge\.(?:sidebar|draftModel)|kernel\.(?:drafts|draftFiles|profile|preview\.thr_[a-z0-9]{8,32}))$/i.test(key);
   try {
     for (const [key, value] of Object.entries(JSON.parse(fs.readFileSync(file, "utf8")))) {
       if (valid(key) && typeof value === "string") values.set(key, value);
