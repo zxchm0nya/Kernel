@@ -1,0 +1,33 @@
+name: Stage Kernel 1.0.1 installers
+on:
+  workflow_dispatch:
+    inputs:
+      community:
+        description: Successful Community checks main push run ID
+        required: true
+      macos:
+        description: Successful Kernel macOS main push run ID
+        required: true
+permissions: {}
+concurrency: kernel-stage-101
+jobs:
+  stage:
+    if: github.repository_id == '1516418234' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            ci/stage-101.py
+          sparse-checkout-cone-mode: false
+      - name: Verify the two runs and stage only matching installers in the existing draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMUNITY: ${{ inputs.community }}
+          MACOS: ${{ inputs.macos }}
+        run: python3 -I ci/stage-101.py
