@@ -18,7 +18,7 @@ node_modules/.bin/electron-builder --mac dir "--$arch" --publish never
 app="release/$folder/Kernel.app"
 resources="$app/Contents/Resources"
 mkdir -p "$resources/llama"
-cp -P "$tmp/llama-b13000/"{llama-server,libggml*.dylib,libllama.*dylib,libllama-server-impl.dylib,libmtmd*.dylib,LICENSE} "$resources/llama/"
+cp -P "$tmp/llama-b13000/"{llama-server,libggml*.dylib,libllama.*dylib,libllama-common.*dylib,libllama-server-impl.dylib,libmtmd*.dylib,LICENSE} "$resources/llama/"
 find "$resources/llama" -type f \( -name "*.dylib" -o -name "llama-server" \) -exec codesign --force --sign - {} \;
 pty="$resources/app.asar.unpacked/node_modules/node-pty/prebuilds/darwin-$arch"
 chmod +x "$pty/spawn-helper"
@@ -27,11 +27,12 @@ codesign --force --sign - "$pty/spawn-helper"
 codesign --force --deep --sign - "$app"
 codesign --verify --deep --strict "$app"
 
+"$resources/llama/llama-server" --version
 file="Kernel-$version-mac-$arch.dmg"
 mkdir "$tmp/volume" "$tmp/mounted"
 ditto "$app" "$tmp/volume/Kernel.app"
 ln -s /Applications "$tmp/volume/Applications"
-hdiutil create -ov -format UDZO -volname Kernel -fs HFS+ -srcfolder "$tmp/volume" "release/$file"
+hdiutil create -ov -format UDZO -imagekey zlib-level=5 -volname Kernel -fs HFS+ -srcfolder "$tmp/volume" "release/$file"
 hdiutil verify "release/$file"
 hdiutil attach -nobrowse -readonly -mountpoint "$tmp/mounted" "release/$file"
 trap 'hdiutil detach "$tmp/mounted" && rm -rf "$tmp"' EXIT

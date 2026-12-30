@@ -10,9 +10,10 @@ let app;
 try {
   app = await electron.launch({
     executablePath: path.resolve(process.argv[2], "Contents/MacOS/Kernel"),
-    args: [], timeout: 60000,
+    args: [], chromiumSandbox: true, timeout: 60000,
     env: { ...process.env, KERNEL_APP_DATA_DIR: root, KERNEL_ACCOUNT_ORIGIN: "" }
   });
+  assert.equal(await app.evaluate(({ app }) => app.isPackaged), true);
   assert.equal(await app.evaluate(() => process.arch), process.arch);
   const page = await app.firstWindow({ timeout: 60000 });
   await page.locator(".composer textarea").waitFor({ timeout: 45000 });
