@@ -301,6 +301,17 @@ export function Composer({
   const fileRef = useRef<HTMLInputElement>(null);
   const composing = useRef(false);
   const [dragging, setDragging] = useState(false);
+  const [folderWarning, setFolderWarning] = useState(false);
+  const attachTransfer = (data: DataTransfer) => {
+    const folder = Array.from(data.items).some(item => item.webkitGetAsEntry?.()?.isDirectory);
+    setFolderWarning(folder);
+    if (!folder && data.files.length) onAttachFiles(Array.from(data.files));
+  };
+  useEffect(() => {
+    if (!folderWarning) return;
+    const timer = setTimeout(() => setFolderWarning(false), 5000);
+    return () => clearTimeout(timer);
+  }, [folderWarning]);
 
   useEffect(() => {
     // Dropping a file outside the composer must never navigate away from the IDE.
@@ -368,11 +379,11 @@ export function Composer({
           event.preventDefault();
           setDragging(false);
           if (running || uploading) return;
-          const files = Array.from(event.dataTransfer.files);
-          if (files.length) onAttachFiles(files);
+          attachTransfer(event.dataTransfer);
           ref.current?.focus({ preventScroll: true });
         }}
       >
+        {folderWarning && <div role="alert">Выберите отдельные файлы вместо папки</div>}
         {dragging && <div className="composer-drop" role="status"><Plus size={19} />Отпустите, чтобы прикрепить</div>}
         {attachments.length || uploading ? (
           <div className="composer-attachments" aria-label="Вложения" aria-live="polite">
@@ -416,7 +427,7 @@ export function Composer({
           onPaste={event => {
             if (!event.clipboardData.files.length || running || uploading) return;
             event.preventDefault();
-            onAttachFiles(Array.from(event.clipboardData.files));
+            attachTransfer(event.clipboardData);
           }}
           onChange={(event) => onChange(event.target.value)}
           onCompositionStart={() => {

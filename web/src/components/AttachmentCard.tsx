@@ -31,7 +31,8 @@ export function AttachmentCard({ file, onRemove }: {
   const type = file.mimeType?.split("/")[0];
   const format = formats.find(([types]) => types.split(" ").includes(ext));
   const Icon = format?.[1] ?? (type === "image" ? FileImage : type === "text" ? FileText : File);
-  const href = file.url || file.dataUrl;
+  const href = file.id && /^file_[0-9a-f]{16}$/.test(file.id) ? `/api/uploads/${file.id}`
+    : file.dataUrl?.startsWith("data:") ? file.dataUrl : undefined;
   const className = cn("attachment-card", onRemove && "composer-attachment");
   const content = (
     <>
@@ -46,7 +47,7 @@ export function AttachmentCard({ file, onRemove }: {
     </>
   );
   if (!onRemove && href) {
-    return <a className={className} href={href} target="_blank" rel="noreferrer noopener" title={file.name}>{content}</a>;
+    return <a className={className} href={href} download={file.name} title={`Сохранить ${file.name}`}>{content}</a>;
   }
   return (
     <div className={className} title={file.name}>
