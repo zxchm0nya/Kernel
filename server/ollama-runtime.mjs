@@ -36,6 +36,10 @@ function modelStores() {
 }
 
 function ollamaExecutable() {
+  if (process.platform === "darwin") {
+    return ["/Applications/Ollama.app/Contents/Resources/ollama", "/opt/homebrew/bin/ollama", "/usr/local/bin/ollama"]
+      .find(file => fs.existsSync(file)) || null;
+  }
   const roots = [
     process.env.LOCALAPPDATA,
     process.env.PROGRAMFILES,

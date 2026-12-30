@@ -140,8 +140,8 @@ export default function ProjectPanel({id, messageId, onClose, onPreview, running
   const canUndo = !dirty && !busy && !running;
   return <dialog className="project-panel" ref={dialog} onCancel={e=>{e.preventDefault();close();}}
     onKeyDown={e=>{
-      if (e.ctrlKey && e.code === "KeyS" && tab === "files") {e.preventDefault(); save();}
-      if (e.ctrlKey && e.code === "KeyN") {e.stopPropagation(); e.preventDefault();}
+      if ((e.ctrlKey || e.metaKey) && e.code === "KeyS" && tab === "files") {e.preventDefault(); save();}
+      if ((e.ctrlKey || e.metaKey) && e.code === "KeyN") {e.stopPropagation(); e.preventDefault();}
     }}>
     <header>
       <button className={tab==="files"?"selected":""} onClick={()=>setTab("files")}><FolderOpen size={15}/>Файлы</button>
@@ -210,7 +210,7 @@ export default function ProjectPanel({id, messageId, onClose, onPreview, running
       </div>)}
     </section>}
     {terminal && <section hidden={tab!=="terminal"} className="terminal-container">
-      <header><span>PowerShell · при закрытии панели сеанс завершится</span>
+      <header><span>{window.forgeDesktop?.platform === "darwin" ? "zsh" : "PowerShell"} · при закрытии панели сеанс завершится</span>
         <button onClick={()=>{setTerminal(false);setTab("files");}}>Завершить</button></header>
       <Suspense fallback="Запуск…"><ProjectTerminal cwd={root}/></Suspense>
     </section>}

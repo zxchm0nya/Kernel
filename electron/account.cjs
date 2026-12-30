@@ -19,7 +19,7 @@ function accountOrigin(value) {
 module.exports = function registerAccount(app, ipcMain, trusted) {
   const origin = accountOrigin(process.env.KERNEL_ACCOUNT_ORIGIN);
   const file = path.join(app.getPath("userData"), "account.bin");
-  const persistent = process.platform === "win32" && safeStorage.isEncryptionAvailable();
+  const persistent = ["win32", "darwin"].includes(process.platform) && safeStorage.isEncryptionAvailable();
   let access, refresh, until;
   if (origin && persistent && fs.existsSync(file)) {
     try {

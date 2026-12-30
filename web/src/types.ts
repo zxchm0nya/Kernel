@@ -114,6 +114,7 @@ export interface Settings {
 declare global {
   interface Window {
     forgeDesktop?: {
+      platform?: string;
       hello(action:'status'|'enable'|'disable'): Promise<{available:boolean;enabled:boolean;error?:boolean}>;
       transfer(kind: string,password: string,restore: boolean): Promise<string | undefined>;
       bootReady(): void;

@@ -637,7 +637,7 @@ export function SettingsModal({
               />
               <SwitchRow
                 title="Команды и запуск приложений"
-                description="PowerShell в рабочей папке, открытие программ, документов и ссылок."
+                description="Команды в рабочей папке, открытие программ, документов и ссылок."
                 checked={draft.tools.shell}
                 onChange={(checked) =>
                   setDraft((current) => ({

@@ -45,6 +45,13 @@ async function nvidiaInfo() {
 }
 
 async function installRuntime(kind, supportedCuda) {
+  if (process.platform === "darwin") {
+    const binary = path.resolve(path.dirname(process.execPath), "../Resources/llama/llama-server");
+    await fs.access(binary, fs.constants.X_OK).catch(() => {
+      throw Error("Движок llama.cpp не найден. Установите Kernel.app из DMG или подключите совместимый сервер.");
+    });
+    return { macBinary: binary };
+  }
   if (process.platform!=="win32" || process.arch!=="x64") throw Error("Для встроенного движка нужна Windows x64");
   return prepareRuntime(DATA_DIR,pinnedRuntime(kind,supportedCuda));
 }
@@ -95,6 +102,7 @@ async function startServer(modelPath, requestedContext, runtime, kind, { quantiz
     // required for it and also speeds up long prompts.
     args.push("-fa", "on", "-ctk", "q8_0", "-ctv", "q8_0");
   }
+  if (process.platform === "darwin" && kind === "cpu") args.push("-ngl", "0");
   if (kind === "cuda") {
     // Never hardcode -ngl 999: a 9B Q8 model does not fit into 8 GB VRAM.
     // "auto" + fit lets llama.cpp offload as many layers as actually fit and
@@ -103,15 +111,16 @@ async function startServer(modelPath, requestedContext, runtime, kind, { quantiz
   }
 
   let stderr = "";
-  const executable=await verifyRuntime(runtime.dir,runtime.files);
+  const executable = runtime.macBinary || await verifyRuntime(runtime.dir, runtime.files);
   const child = spawn(executable, args, {
     cwd: path.dirname(executable),
     windowsHide: true,
     stdio: ["ignore", "ignore", "pipe"],
     env: {
+      ...(process.platform === "darwin" ? { HOME: process.env.HOME, TMPDIR: process.env.TMPDIR } : {}),
       SystemRoot:process.env.SystemRoot,
       TEMP:process.env.TEMP, TMP:process.env.TMP,
-      PATH:[path.dirname(executable),path.join(process.env.SystemRoot,"System32")].join(path.delimiter),
+      PATH: process.platform === "darwin" ? "/usr/bin:/bin" : [path.dirname(executable),path.join(process.env.SystemRoot,"System32")].join(path.delimiter),
     },
   });
   processHandle = child;
@@ -239,7 +248,7 @@ async function ensureLlamaCppServerUnlocked(model) {
 
   const nvidia = await nvidiaInfo();
   const forced = String(process.env.FORGE_LLAMA_RUNTIME || "").toLowerCase();
-  const kinds =
+  const kinds = process.platform === "darwin" && process.arch === "arm64" && forced !== "cpu" ? ["metal", "cpu"] :
     forced === "cpu"
       ? ["cpu"]
       : forced === "cuda"
@@ -284,7 +293,7 @@ async function ensureLlamaCppServerUnlocked(model) {
       activeModel = "";
       activeBaseUrl = "";
       activeModelId = "";
-      if (kind === "cuda") continue;
+      if (kind === "cuda" || kind === "metal") continue;
       throw error;
     }
   }

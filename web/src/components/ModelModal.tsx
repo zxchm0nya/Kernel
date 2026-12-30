@@ -433,8 +433,9 @@ export function ModelModal({ open, editing, providers, onClose, onSubmit }: Mode
           ) : null}
           <div className="field-hint">
             Скачайте чат-модель в формате .gguf (например, с Hugging Face) и выберите файл.
-            Embedding-модели (embed/rerank) для чата не подходят. При первом запуске Forge
-            автоматически скачает движок llama.cpp.
+            Embedding-модели (embed/rerank) для чата не подходят. {window.forgeDesktop?.platform === "darwin"
+              ? "Движок llama.cpp входит в приложение для Mac."
+              : "При первом запуске Kernel автоматически скачает движок llama.cpp."}
           </div>
           <div className="field-hint">
             Сверьте размер файла со свободной памятью в общих настройках.

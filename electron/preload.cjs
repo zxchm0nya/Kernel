@@ -1,6 +1,7 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("forgeDesktop", {
+  platform: process.platform,
   hello: action => ipcRenderer.invoke('kernel:hello', action),
   transfer: (kind,password,restore) => ipcRenderer.invoke("kernel:transfer",kind,password,restore),
   bootReady: () => ipcRenderer.send("kernel:boot-ready"),

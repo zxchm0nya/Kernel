@@ -11,7 +11,7 @@ const APP_DATA_ROOT = process.env.KERNEL_APP_DATA_DIR
   ? path.resolve(process.env.KERNEL_APP_DATA_DIR)
   : app.getPath("appData");
 const USER_DATA_DIR = path.join(APP_DATA_ROOT, "forge-local-ai");
-app.setName("forge-local-ai");
+app.setName(process.platform === "darwin" ? "Kernel" : "forge-local-ai");
 if (process.platform === "win32") app.setAppUserModelId("local.forge.ai");
 app.setPath("userData", USER_DATA_DIR);
 fs.mkdirSync(USER_DATA_DIR, { recursive: true });
@@ -204,7 +204,7 @@ function launchBackend() {
         KERNEL_SETTINGS_KEY:"", KERNEL_API_TOKEN:"",
         FORGE_DATA_DIR: path.join(userData, "data"),
         FORGE_WORKSPACE_DIR: path.join(process.env.KERNEL_APP_DATA_DIR ? userData : app.getPath("documents"), "Kernel Workspace"),
-        KERNEL_SKILLS_DIR: path.join(process.env.KERNEL_APP_DATA_DIR ? userData : path.dirname(app.getPath("exe")), "skills"),
+        KERNEL_SKILLS_DIR: path.join(process.env.KERNEL_APP_DATA_DIR || process.platform === "darwin" ? userData : path.dirname(app.getPath("exe")), "skills"),
       },
       stdio: ["ignore", "pipe", "pipe", "ipc"],
     });
@@ -287,6 +287,7 @@ async function createWindow() {
       properties: ["openDirectory", "createDirectory"],
       defaultPath: typeof defaultPath === "string" && defaultPath.trim()
         ? defaultPath
+        : process.platform !== "win32" ? app.getPath("home")
         : `${process.env.SystemDrive || path.parse(app.getPath("home")).root.replace(/\\$/, "")}\\`,
     };
     const result = await dialog.showOpenDialog(window, options);
@@ -564,8 +565,8 @@ function stopBackend() {
 }
 
 app.whenReady().then(async () => {
+  if (app.isPackaged && ["win32", "darwin"].includes(process.platform) && !app.requestSingleInstanceLock()) return app.quit();
   if (app.isPackaged && process.platform === "win32") {
-    if (!app.requestSingleInstanceLock()) return app.quit();
     const { installing } = require(path.join(process.resourcesPath,"updates","core.cjs"));
     if (installing(process.resourcesPath,process.env.KERNEL_UPDATE_BOOT || process.env.KERNEL_UPDATE_OWNER)) {
       return app.quit();

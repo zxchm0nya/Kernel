@@ -15,6 +15,7 @@
     "typecheck": "tsc --noEmit -p web/tsconfig.json",
     "start": "node server/index.mjs",
     "desktop": "electron .",
+    "desktop:mac": "npm run build && node ci/notices.mjs && bash scripts/build-mac.sh",
     "desktop:build": "npm run build && node ci/notices.mjs && node scripts/desktop-build.cjs",
     "mock": "node scripts/mock-model.mjs",
     "test:account": "node --test account/*.test.mjs",
@@ -37,7 +38,7 @@
     "files": [
       "electron/**/*",
       "!node_modules/node-pty/{deps,src,scripts,third_party,typings}/**/*",
-      "!node_modules/node-pty/prebuilds/{darwin-*,linux-*,win32-arm64}/**/*",
+      "!node_modules/node-pty/prebuilds/{linux-*,win32-arm64}/**/*",
       "server/**/*",
       "dist/**/*",
       "package.json"
@@ -45,7 +46,17 @@
     "directories": {
       "output": "release"
     },
+    "mac": {
+      "identity": null,
+      "category": "public.app-category.developer-tools",
+      "minimumSystemVersion": "13.3",
+      "icon": "build/kernel.png",
+      "target": "dir",
+      "files": ["!node_modules/node-pty/prebuilds/win32-*/**/*"]
+    },
     "win": {
+      "files": ["!node_modules/node-pty/prebuilds/darwin-*/**/*"],
+      "extraResources": [{ "from": "updates", "to": "updates", "filter": ["*.cjs", "config.json", "KernelHello.exe"] }],
       "icon": "build/kernel.ico",
       "target": [
         "nsis"
@@ -60,15 +71,6 @@
       "include": "build/installer.nsh"
     },
     "extraResources": [
-      {
-        "from": "updates",
-        "to": "updates",
-        "filter": [
-          "*.cjs",
-          "config.json",
-          "KernelHello.exe"
-        ]
-      },
       {
         "from": "generated",
         "to": "licenses",

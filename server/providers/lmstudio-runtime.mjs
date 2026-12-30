@@ -10,6 +10,7 @@ let desktopLaunchAttempted = false;
 function findCli() {
   const candidates = [];
   if (process.env.LMSTUDIO_CLI) candidates.push(process.env.LMSTUDIO_CLI);
+  if (process.platform === "darwin") candidates.push(path.join(os.homedir(), ".lmstudio", "bin", "lms"), "/usr/local/bin/lms", "/opt/homebrew/bin/lms");
   if (process.env.LMSTUDIO_HOME) {
     candidates.push(path.join(process.env.LMSTUDIO_HOME, "bin", "lms.exe"));
   }
@@ -25,6 +26,11 @@ function findCli() {
 }
 
 function findDesktopApp() {
+  if (process.platform === "darwin") {
+    return ["/Applications", path.join(os.homedir(), "Applications")]
+      .map(dir => path.join(dir, "LM Studio.app", "Contents", "MacOS", "LM Studio"))
+      .find(file => fs.existsSync(file)) || null;
+  }
   const roots = [process.env.LOCALAPPDATA, process.env.PROGRAMFILES, process.env["PROGRAMFILES(X86)"]]
     .filter(Boolean);
   const candidates = roots.map((root) => path.join(root, "Programs", "LM Studio", "LM Studio.exe"));
@@ -36,7 +42,7 @@ function launchDesktopApp() {
   if (desktopLaunchAttempted) return Promise.resolve({ started: true });
   desktopLaunchAttempted = true;
   const executable = findDesktopApp();
-  if (!executable) return Promise.resolve({ started: false, error: "LM Studio.exe was not found." });
+  if (!executable) return Promise.resolve({ started: false, error: "LM Studio was not found." });
   return new Promise((resolve) => {
     const child = spawn(executable, [], {
       windowsHide: false,

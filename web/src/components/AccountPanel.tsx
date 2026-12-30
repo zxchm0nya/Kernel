@@ -214,7 +214,7 @@ export function AccountPanel() {
         <strong>Аккаунт Kernel</strong>
         <p>Community работает без регистрации. Модели, проекты и чаты остаются на устройстве при работе с аккаунтом и выходе.</p>
         {!status.origin ? <small>Облачный сервис не подключён. Доступен локальный профиль.</small> : <>
-          <small>{status.origin} · {status.persistent ? "Защищённое хранилище Windows" : "Вход до закрытия приложения"}</small>
+          <small>{status.origin} · {status.persistent ? "Защищённое хранилище системы" : "Вход до закрытия приложения"}</small>
           {account ? <div className="account-head"><span className="account-icon">{avatars[account.avatar]}</span>
             <div><strong>{account.name}</strong><small>{account.email}</small></div>{button("profile", "Изменить")}
           </div> : null}

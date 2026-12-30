@@ -19,13 +19,15 @@ module.exports = function installTerminal(win, ipc, trusted) {
     if (!allowed(event) || !path.isAbsolute(cwd) || !fs.statSync(cwd).isDirectory())
       throw Error("Папка проекта недоступна");
     close();
-    const shell = path.join(process.env.SystemRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+    const windows = process.platform === "win32";
+    const shell = windows ? path.join(process.env.SystemRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+      : process.platform === "darwin" ? "/bin/zsh" : "/bin/bash";
     // A parent PowerShell 7 can pass incompatible modules to Windows PowerShell.
     const env = { ...process.env };
     for (const key of Object.keys(env)) {
       if (key.toLowerCase() === "psmodulepath") delete env[key];
     }
-    const term = require("node-pty").spawn(shell, ["-NoLogo", "-NoProfile"], {
+    const term = require("node-pty").spawn(shell, windows ? ["-NoLogo", "-NoProfile"] : ["-l"], {
       cwd, env, cols:clamp(cols), rows:clamp(rows), name:"xterm-256color"
     });
     active = { id, term };
