@@ -15,6 +15,7 @@
     "typecheck": "tsc --noEmit -p web/tsconfig.json",
     "start": "node server/index.mjs",
     "desktop": "electron .",
+    "desktop:linux": "npm run build && node ci/notices.mjs && bash scripts/build-linux.sh",
     "desktop:mac": "npm run build && node ci/notices.mjs && bash scripts/build-mac.sh",
     "desktop:build": "npm run build && node ci/notices.mjs && node scripts/desktop-build.cjs",
     "mock": "node scripts/mock-model.mjs",
@@ -38,6 +39,20 @@
     "afterPack": "scripts/verify-package.cjs",
     "directories": {
       "output": "release"
+    },
+    "linux": {
+      "executableName": "kernel",
+      "target": "dir",
+      "icon": "build/kernel.png",
+      "files": [
+        "electron/**/*",
+        "server/**/*",
+        "dist/**/*",
+        "package.json",
+        "!node_modules/node-pty/{deps,src,scripts,third_party,typings,prebuilds}/**/*",
+        "!node_modules/node-pty/build/!(Release)/**/*",
+        "!node_modules/node-pty/build/*.*"
+      ]
     },
     "mac": {
       "identity": null,

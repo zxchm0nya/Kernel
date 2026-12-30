@@ -42,6 +42,6 @@ hdiutil detach "$tmp/mounted"
 trap 'rm -rf "$tmp"' EXIT
 codesign --verify --deep --strict "$tmp/Kernel.app"
 "$tmp/Kernel.app/Contents/Resources/llama/llama-server" --version
-node scripts/mac-smoke.mjs "$tmp/Kernel.app"
+node scripts/package-smoke.mjs "$tmp/Kernel.app/Contents/MacOS/Kernel"
 KERNEL_TEST_EXECUTABLE="$tmp/Kernel.app/Contents/MacOS/Kernel" node --test scripts/attachments.e2e.mjs
 (cd release && shasum -a 256 "$file" | tee "$file.sha256")

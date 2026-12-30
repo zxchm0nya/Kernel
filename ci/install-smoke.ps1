@@ -48,6 +48,14 @@ foreach ($folder in $folders) {
   Set-Content -LiteralPath (Join-Path $target "$folder\sentinel.txt") -Value $folder
 }
 $env:KERNEL_CI_INSTALLED = $target
+& (Join-Path $target 'resources/llama/llama-server.exe') --version
+if ($LASTEXITCODE) { throw 'Installed CPU runtime failed' }
+$env:KERNEL_TEST_EXECUTABLE = Join-Path $target 'Kernel.exe'
+node scripts/package-smoke.mjs $env:KERNEL_TEST_EXECUTABLE
+if ($LASTEXITCODE) { throw 'Installed terminal failed' }
+node --test scripts/attachments.e2e.mjs
+if ($LASTEXITCODE) { throw 'Installed attachments failed' }
+Remove-Item Env:KERNEL_TEST_EXECUTABLE
 node --test scripts/skills.e2e.mjs
 if ($LASTEXITCODE) { throw "Installed skills acceptance failed" }
 node --test --test-name-pattern "Electron account panel" scripts/desktop.e2e.mjs
