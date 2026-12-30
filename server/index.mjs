@@ -50,6 +50,7 @@ import {
   deleteUploads,
   getUpload,
   normalizeChatAttachments,
+  publicAttachment,
   saveUploadStream,
 } from "./uploads.mjs";
 import { newId, now, safeThreadId } from "./util.mjs";
@@ -434,6 +435,10 @@ app.post("/api/uploads", route(async (req, res) => {
     mimeType: String(req.query.type || ""),
     length: length == null ? undefined : Number(length),
   });
+  if (res.destroyed) return deleteUpload(attachment.id);
+  res.once("close", () => {
+    if (!res.writableFinished) void deleteUpload(attachment.id).catch(() => {});
+  });
   res.status(201).json({ attachment });
 }));
 
@@ -447,14 +452,19 @@ app.get("/api/photos/:name", (req, res) => {
 app.get("/api/uploads/:id", route(async (req, res) => {
   const found = await getUpload(req.params.id);
   if (!found) throw httpError(404, "Вложение не найдено");
+  if (req.query.draft === "1") {
+    if (found.meta.threadId !== null) throw httpError(404, "Черновик недоступен");
+    return res.json({ attachment:publicAttachment(found.meta) });
+  }
   const name = found.meta.name || "файл";
   const asciiName = name.replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "_");
-  const disposition = req.query.download === "1" ? "attachment" : "inline";
+  const inline = /^image\/(?:png|jpeg|gif|webp|avif|bmp)$/.test(found.meta.mimeType);
+  const disposition = inline && req.query.download !== "1" ? "inline" : "attachment";
   res.setHeader("Content-Type", found.meta.mimeType || "application/octet-stream");
   res.setHeader("X-Content-Type-Options", "nosniff");
   // A direct navigation to an uploaded HTML/SVG file must not run script.
   res.setHeader("Content-Security-Policy", "sandbox");
-  res.setHeader("Cache-Control", "private, max-age=31536000, immutable");
+  res.setHeader("Cache-Control", "private, no-store");
   res.setHeader(
     "Content-Disposition",
     `${disposition}; filename="${asciiName}"; filename*=UTF-8''${encodeURIComponent(name)}`,
@@ -608,8 +618,6 @@ app.post("/api/threads/:id/chat", route(async (req, res) => {
   const thread = await getThread(req.params.id);
   if (!thread) throw httpError(404, "Чат не найден");
   const content = String(req.body?.content || "").trim();
-  const attachments = await normalizeChatAttachments(req.body?.attachments);
-  if (!content && !attachments.length) throw httpError(400, "Сообщение пустое");
   if (content.length > 100_000) throw httpError(413, "Сообщение слишком длинное");
   const settings = await loadSettings();
   const model = requireModel(settings, req.body?.modelId || thread.modelId);
@@ -619,6 +627,8 @@ app.post("/api/threads/:id/chat", route(async (req, res) => {
   if (runs.has(thread.id)) throw httpError(409, "В этом чате уже идёт генерация");
 
   const approved=await checkInvocation(req,thread,settings,model,content);
+  const attachments = await normalizeChatAttachments(req.body?.attachments, thread);
+  if (!content && !attachments.length) throw httpError(400, "Сообщение пустое");
   const userMessage = {
     id: newId("msg"),
     parentId,

@@ -76,6 +76,25 @@ test("uploaded text, PDF and Office text layers are readable without executing a
   }))).text, "A1 Итог\tB1 41");
   assert.ok((await read("bad.pdf", Buffer.from("not pdf"))).error);
   assert.ok((await read("bad.docx", Buffer.from("not zip"))).error);
+  const { getUpload, deleteUpload } = await import("../server/uploads.mjs");
+  const file = await saveUpload(Buffer.alloc(600000,65), {name:"synthetic.txt"});
+  const reader = await readUploadText(file.id);
+  const bin = path.join(UPLOADS_DIR,file.id+".bin");
+  const copy = path.join(dir,"other.txt");
+  await fs.link(bin,copy);
+  assert.equal(await getUpload(file.id),null);
+  await fs.unlink(bin);
+  if (process.platform !== "win32") {
+    await fs.symlink(copy,bin);
+    assert.equal(await getUpload(file.id),null);
+    await fs.unlink(bin);
+  }
+  await fs.mkdir(bin);
+  assert.equal(await getUpload(file.id),null);
+  await fs.rmdir(bin);
+  await deleteUpload(file.id);
+  await assert.rejects(reader.readRange(55),/недоступно/);
+  assert.equal((await fs.stat(copy)).size,600000);
 });
 
 test("attachment continuation only reads text supplied for the specific turn", async () => {

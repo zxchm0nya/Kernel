@@ -8,6 +8,7 @@ import { pipeline } from "node:stream/promises";
 import yauzl from "yauzl";
 import yazl from "yazl";
 import { DATA_DIR, SKILLS_DIR, loadSettings, serializableSettings, validateSettings, resetSettingsCache } from "./store.mjs";
+import { getUpload, isUploadId, normalizeMimeType, sanitizeFileName } from "./uploads.mjs";
 import { safeThreadId } from "./util.mjs";
 
 const MAX_BACKUP_BYTES = 500 * 1024 * 1024;
@@ -69,10 +70,31 @@ export async function createBackup() {
   try {
     await fs.mkdir(path.join(temp, "data"), { recursive: true });
     await fs.writeFile(path.join(temp,"data","settings.json"),JSON.stringify(serializableSettings(await loadSettings())),{mode:0o600,flag:"wx"});
-    // Reject oversized backups before copying multi-gigabyte attachments to temp.
-    await directoryBytes(path.join(DATA_DIR, "uploads"));
-    const dataFiles = ["memory.json", "threads", "uploads"];
-    for (const name of dataFiles) await copyIfPresent(path.join(DATA_DIR, name), path.join(temp, "data", name));
+    for (const name of ["memory.json", "threads"]) {
+      await copyIfPresent(path.join(DATA_DIR, name), path.join(temp, "data", name));
+    }
+    // Use only IDs present in the copied conversations. Drafts and abandoned uploads stay private.
+    const ids = new Set();
+    const threads = path.join(temp, "data", "threads");
+    for (const name of await fs.readdir(threads).catch(e => { if (e.code === "ENOENT") return []; throw e; })) {
+      if (!/^thr_[0-9a-f]{16}\.json$/.test(name)) continue;
+      const thread = JSON.parse(await fs.readFile(path.join(threads, name), "utf8"));
+      for (const message of Object.values(thread.messages)) {
+        for (const file of message.attachments || []) if (isUploadId(file.id)) ids.add(file.id);
+        for (const part of message.parts || []) if (isUploadId(part.data?.imageId)) ids.add(part.data.imageId);
+      }
+    }
+    const uploads = path.join(temp, "data", "uploads");
+    await fs.mkdir(uploads);
+    let bytes = await directoryBytes(temp);
+    for (const id of ids) {
+      const file = await getUpload(id);
+      if (!file) continue;
+      bytes += file.size;
+      if (bytes > MAX_BACKUP_BYTES) throw Error("Данные превышают лимит резервной копии 500 МБ");
+      await fs.copyFile(file.filePath, path.join(uploads, id + ".bin"));
+      await fs.writeFile(path.join(uploads, id + ".json"), JSON.stringify(file.meta), {mode:0o600});
+    }
     await copyIfPresent(SKILLS_DIR, path.join(temp, "skills"));
     await fs.writeFile(path.join(temp, "manifest.json"), JSON.stringify({ format: FORMAT, version: 1, createdAt: new Date().toISOString(), includes: ["settings", "chats", "memory", "attachments", "skills"] }, null, 2), "utf8");
     await directoryBytes(temp);
@@ -124,16 +146,30 @@ async function validateRestored(root) {
   if (!settings || !Array.isArray(settings.models) || !Array.isArray(settings.skills)) throw new Error("В архиве повреждены настройки");
   validateSettings(settings);
   await fs.writeFile(settingsPath,JSON.stringify(protectSettings(settings)),{mode:0o600});
-  const threadDir = path.join(root, "data", "threads");
+  const owners = new Map();
   for (const file of files.filter((item) => item.startsWith("data/threads/"))) {
     const thread = JSON.parse(await fs.readFile(path.join(root, file), "utf8"));
     if (!safeThreadId(thread?.id) || path.basename(file, ".json") !== thread.id || !thread.messages || typeof thread.messages !== "object") throw new Error(`Повреждён файл чата ${path.basename(file)}`);
+    for (const message of Object.values(thread.messages)) {
+      for (const file of message.attachments || []) {
+        if (!file.id) continue;
+        if (!isUploadId(file.id) || (owners.has(file.id) && owners.get(file.id) !== thread.id)) {
+          throw Error("Недопустимая ссылка на вложение");
+        }
+        owners.set(file.id, thread.id);
+      }
+    }
   }
   const uploadDir = path.join(root, "data", "uploads");
   for (const file of files.filter((item) => item.startsWith("data/uploads/") && item.endsWith(".json"))) {
     const metadata = JSON.parse(await fs.readFile(path.join(root, file), "utf8"));
     if (!/^file_[0-9a-f]{16}$/i.test(metadata?.id) || path.basename(file, ".json") !== metadata.id) throw new Error(`Повреждено описание вложения ${path.basename(file)}`);
-    await fs.access(path.join(uploadDir, `${metadata.id}.bin`));
+    const stat = await fs.stat(path.join(uploadDir, `${metadata.id}.bin`));
+    if (stat.size !== metadata.size || !stat.size || metadata.name !== sanitizeFileName(metadata.name) ||
+        !normalizeMimeType(metadata.mimeType) || normalizeMimeType(metadata.mimeType) !== metadata.mimeType ||
+        (metadata.threadId && metadata.threadId !== owners.get(metadata.id))) {
+      throw Error("Повреждено вложение");
+    }
   }
   for (const skill of settings.skills.filter((item) => !item.builtin)) {
     if (!/^[a-z0-9-]{1,64}$/i.test(skill.id)) throw new Error("В настройках навыка указан небезопасный ID");
