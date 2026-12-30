@@ -190,4 +190,8 @@ test("Electron drop, remove, send with text, file-only send and reload", { timeo
   await page.locator(".composer .send-btn").waitFor();
   assert.match(received.at(-1).messages.at(-1).content,/Document fixture 928/);
   assert.doesNotMatch(JSON.stringify(received),/clipboard fixture|remove me/);
+  const threads = path.join(dir,"threads");
+  for (const name of await fs.readdir(threads)) {
+    if (name.endsWith(".json")) assert.ok(!(await fs.readFile(path.join(threads,name),"utf8")).includes(marker));
+  }
 });

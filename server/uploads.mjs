@@ -149,8 +149,9 @@ export function sanitizeFileName(value) {
     .pop()
     .replace(/[\u0000-\u001f\u007f]/g, "")
     .replace(/["<>|?*:]/g, "_")
-    .replace(/^\.+$/, "")
-    .trim();
+    .replace(/[\u202a-\u202e\u2066-\u2069]/g, "")
+    .trim()
+    .replace(/^\.+$/, "");
   return (base || "файл").slice(0, 180).toWellFormed();
 }
 
@@ -221,7 +222,7 @@ export function saveUpload(buffer, options) {
 }
 
 // The JSON record is the commit point. Incomplete files cannot be opened by ID.
-export async function saveUploadStream(source, { name, mimeType, length } = {}) {
+export async function saveUploadStream(source, { name, mimeType, length, threadId = null } = {}) {
   const tooLarge = () => withStatus("Размер файла превышает 5 ГБ", 413);
   if (length > MAX_UPLOAD_BYTES) throw tooLarge();
   if (length === 0) throw withStatus("Файл пустой", 400);
@@ -253,7 +254,7 @@ export async function saveUploadStream(source, { name, mimeType, length } = {}) 
     if (length != null && length !== size) throw withStatus("Файл загружен не полностью", 400);
     await fs.rename(partial, target);
     moved = true;
-    const meta = { id, name: cleanName, mimeType: guessMimeType(cleanName, mimeType), size, createdAt: now(), threadId: null };
+    const meta = { id, name: cleanName, mimeType: guessMimeType(cleanName, mimeType), size, createdAt: now(), threadId };
     await writeJson(path.join(UPLOADS_DIR, id + ".json"), meta);
     return publicAttachment(meta);
   } catch (error) {
@@ -273,9 +274,9 @@ export async function getUpload(id) {
   if (!meta || meta.id !== id) return null;
   const filePath = path.join(UPLOADS_DIR, `${id}.bin`);
   const stat = await fs.lstat(filePath).catch(() => null);
-  if (stat?.nlink !== 1 || !stat.size || typeof meta.name !== "string" ||
+  if (!stat?.isFile() || stat.nlink !== 1 || !stat.size || typeof meta.name !== "string" ||
       !normalizeMimeType(meta.mimeType) || meta.mimeType !== normalizeMimeType(meta.mimeType)) return null;
-  if (!stat?.isFile() || stat.size !== meta.size || stat.size > MAX_UPLOAD_BYTES) return null;
+  if (stat.size !== meta.size || stat.size > MAX_UPLOAD_BYTES) return null;
   return { meta, filePath, size: stat.size };
 }
 
