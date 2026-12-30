@@ -6,7 +6,7 @@ import { newId, now, readJson, writeJson } from "./util.mjs";
 
 export const UPLOADS_DIR = path.join(DATA_DIR, "uploads");
 export const MAX_UPLOAD_BYTES = 5 * 1024 ** 3;
-export const MAX_ATTACHMENTS_PER_MESSAGE = 50;
+export const MAX_ATTACHMENTS_PER_MESSAGE = 10;
 export const MAX_MESSAGE_ATTACHMENT_BYTES = MAX_UPLOAD_BYTES;
 export const MAX_TEXT_ATTACHMENT_BYTES = 512 * 1024;
 
@@ -140,7 +140,7 @@ function withStatus(message, status) {
 }
 
 export function isUploadId(value) {
-  return UPLOAD_ID_RE.test(String(value || ""));
+  return typeof value === "string" && UPLOAD_ID_RE.test(value);
 }
 
 export function sanitizeFileName(value) {
@@ -151,7 +151,7 @@ export function sanitizeFileName(value) {
     .replace(/["<>|?*:]/g, "_")
     .replace(/^\.+$/, "")
     .trim();
-  return (base || "файл").slice(0, 180);
+  return (base || "файл").slice(0, 180).toWellFormed();
 }
 
 export function normalizeMimeType(value) {
@@ -225,9 +225,16 @@ export async function saveUploadStream(source, { name, mimeType, length } = {}) 
   const tooLarge = () => withStatus("Размер файла превышает 5 ГБ", 413);
   if (length > MAX_UPLOAD_BYTES) throw tooLarge();
   if (length === 0) throw withStatus("Файл пустой", 400);
-  await fs.mkdir(UPLOADS_DIR, { recursive: true });
+  await fs.mkdir(UPLOADS_DIR, { recursive: true, mode: 0o700 });
+  if (!(await fs.lstat(UPLOADS_DIR)).isDirectory()) throw withStatus("Папка вложений недоступна", 400);
   const id = newId("file");
   const cleanName = sanitizeFileName(name);
+  if (/[/\\]$/.test(name) || /^(?:inode|application)\/directory$/i.test(mimeType)) {
+    throw withStatus("Выберите отдельные файлы вместо папки", 400);
+  }
+  if (/\.(?:exe|com|msi|scr|lnk|url|desktop|app|dmg|pkg|deb|rpm|dll|so|dylib|pif|hta|cpl|reg|apk)[. ]*$/i.test(cleanName)) {
+    throw withStatus("Исполняемые файлы, ярлыки и установщики не поддерживаются", 415);
+  }
   const target = path.join(UPLOADS_DIR, id + ".bin");
   const partial = path.join(DATA_DIR, id + ".part");
   let size = 0;
@@ -246,7 +253,7 @@ export async function saveUploadStream(source, { name, mimeType, length } = {}) 
     if (length != null && length !== size) throw withStatus("Файл загружен не полностью", 400);
     await fs.rename(partial, target);
     moved = true;
-    const meta = { id, name: cleanName, mimeType: guessMimeType(cleanName, mimeType), size, createdAt: now() };
+    const meta = { id, name: cleanName, mimeType: guessMimeType(cleanName, mimeType), size, createdAt: now(), threadId: null };
     await writeJson(path.join(UPLOADS_DIR, id + ".json"), meta);
     return publicAttachment(meta);
   } catch (error) {
@@ -258,10 +265,16 @@ export async function saveUploadStream(source, { name, mimeType, length } = {}) 
 
 export async function getUpload(id) {
   if (!isUploadId(id)) return null;
-  const meta = await readJson(path.join(UPLOADS_DIR, `${id}.json`), null);
+  if (!(await fs.lstat(UPLOADS_DIR).catch(() => null))?.isDirectory()) return null;
+  const record = path.join(UPLOADS_DIR, id + ".json");
+  const info = await fs.lstat(record).catch(() => null);
+  if (!info?.isFile() || info.nlink !== 1 || info.size > 8192) return null;
+  const meta = await readJson(record, null).catch(() => null);
   if (!meta || meta.id !== id) return null;
   const filePath = path.join(UPLOADS_DIR, `${id}.bin`);
-  const stat = await fs.stat(filePath).catch(() => null);
+  const stat = await fs.lstat(filePath).catch(() => null);
+  if (stat?.nlink !== 1 || !stat.size || typeof meta.name !== "string" ||
+      !normalizeMimeType(meta.mimeType) || meta.mimeType !== normalizeMimeType(meta.mimeType)) return null;
   if (!stat?.isFile() || stat.size !== meta.size || stat.size > MAX_UPLOAD_BYTES) return null;
   return { meta, filePath, size: stat.size };
 }
@@ -315,6 +328,7 @@ export async function readUploadText(metaOrId, maxBytes = MAX_TEXT_ATTACHMENT_BY
     result.byteOffset = prefix => bom + Buffer.byteLength(prefix, utf16 ? "utf16le" : "utf8");
     result.readRange = async offset => {
       if (!Number.isSafeInteger(offset) || offset < 0 || offset >= found.size) throw Error("Неверная позиция");
+      if (!await getUpload(found.meta.id)) throw Error("Вложение недоступно");
       const start = utf16 ? offset - offset % 2 : offset;
       const bytes = await readBytes(found.filePath, start, Math.min(3500, found.size - start));
       const part = new TextDecoder(utf16 || "utf-8", { ignoreBOM: true })
@@ -349,7 +363,7 @@ export async function readUploadBase64(metaOrId, maxBytes = 8 * 1024 ** 2) {
 }
 
 export async function deleteUpload(id) {
-  if (!isUploadId(id)) return false;
+  if (!isUploadId(id) || !(await fs.lstat(UPLOADS_DIR).catch(() => null))?.isDirectory()) return false;
   let removed = false;
   for (const file of [`${id}.bin`, `${id}.json`]) {
     try {
@@ -383,8 +397,15 @@ function decodeDataUrl(dataUrl) {
 
 // Accepts the new upload-id format and the legacy inline format
 // ({dataUrl} or {text}) so old clients and saved drafts keep working.
-export async function normalizeChatAttachments(inputs) {
-  const list = Array.isArray(inputs) ? inputs.slice(0, MAX_ATTACHMENTS_PER_MESSAGE) : [];
+const pending = new Set();
+export async function normalizeChatAttachments(inputs, thread) {
+  const list = Array.isArray(inputs) ? inputs : [];
+  if (list.length > MAX_ATTACHMENTS_PER_MESSAGE) throw withStatus("Лимит — 10 файлов на сообщение", 413);
+  const ids = list.map(item => item?.id).filter(Boolean);
+  if (new Set(ids).size !== ids.length || ids.some(id => pending.has(id))) {
+    throw withStatus("Вложение уже используется", 409);
+  }
+  for (const id of ids) pending.add(id);
   const result = [];
   const created = [];
   let totalBytes = 0;
@@ -393,6 +414,12 @@ export async function normalizeChatAttachments(inputs) {
       if (!input || typeof input !== "object") continue;
       if (input.id) {
         const found = await getUpload(input.id);
+        // Old records have no owner. Allow edits of those messages only in their original chat.
+        if (found && found.meta.threadId !== null && found.meta.threadId !== thread.id &&
+            !(found.meta.threadId === undefined && Object.values(thread.messages).some(
+              message => message.attachments?.some(file => file.id === input.id)))) {
+          throw withStatus("Прикрепите файл заново в этом чате", 403);
+        }
         if (!found) throw withStatus("Вложение не найдено или было удалено. Прикрепите файл заново.", 400);
         if (totalBytes + found.meta.size > MAX_MESSAGE_ATTACHMENT_BYTES) {
           throw withStatus("Суммарный размер вложений больше 5 ГБ", 413);
@@ -431,9 +458,16 @@ export async function normalizeChatAttachments(inputs) {
         result.push(saved);
       }
     }
+    for (const { id } of result) {
+      const found = await getUpload(id);
+      if (!found) throw withStatus("Вложение больше недоступно", 400);
+      if (!found.meta.threadId) await writeJson(path.join(UPLOADS_DIR, id + ".json"), { ...found.meta, threadId:thread.id });
+    }
   } catch (error) {
     await deleteUploads(created);
     throw error;
+  } finally {
+    for (const id of ids) pending.delete(id);
   }
   return result;
 }
