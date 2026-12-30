@@ -44,7 +44,10 @@ jobs:
       - run: npm ci
       - if: runner.os == 'Windows'
         run: node -e "require('electron')"
+      - run: node -e "require('node:assert/strict').equal(require('./package.json').version, require('./package-lock.json').version); if (process.arch !== 'x64') process.exit(1)"
       - run: npm run typecheck
+      - if: runner.os == 'Linux'
+        run: npm audit --audit-level=moderate
       - run: npm test
       - run: npm run test:account
         timeout-minutes: 5
@@ -70,6 +73,33 @@ jobs:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
         run: ./ci/install-smoke.ps1
         timeout-minutes: 9
+      - if: runner.os == 'Linux'
+        run: npm run desktop:linux
+      - if: runner.os == 'Linux'
+        env:
+          KERNEL_TEST_EXECUTABLE: /opt/Kernel/kernel
+          KERNEL_TEST_LARGE_UPLOAD: "1"
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          deb="./release/Kernel-$version-linux-x64.deb"
+          test "$(dpkg-deb -f "$deb" Version)" = "$version"
+          test "$(dpkg-deb -f "$deb" Architecture)" = amd64
+          sudo apt-get install -y --no-remove "$deb"
+          test "$(stat -c '%u:%a' /opt/Kernel/chrome-sandbox)" = 0:4755
+          test "$(readlink -f /usr/bin/kernel-ai)" = "$KERNEL_TEST_EXECUTABLE"
+          grep -Fx "Exec=$KERNEL_TEST_EXECUTABLE" /usr/share/applications/kernel-ai.desktop
+          /opt/Kernel/resources/llama/llama-server --version
+          xvfb-run -a node scripts/package-smoke.mjs /usr/bin/kernel-ai
+          xvfb-run -a node --test scripts/attachments.e2e.mjs
+          sha256sum "$deb"
+      - if: runner.os == 'Linux' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: Kernel-linux-x64
+          path: release/Kernel-*-linux-x64.deb
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
       - if: runner.os == 'Windows' && github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
