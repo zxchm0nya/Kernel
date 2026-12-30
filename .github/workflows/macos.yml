@@ -2,8 +2,8 @@ name: Kernel macOS
 on:
   workflow_dispatch:
   push:
-    branches: [macos-1.0.0]
-    paths-ignore: ['**/*.md']
+    branches: [main]
+    paths: ['package.json', 'scripts/build-mac.sh', '.github/workflows/macos.yml']
 
 permissions:
   contents: read

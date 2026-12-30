@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import type {
   Attachment,
+  UploadProgress,
   ChatMessage,
   ModelConfig,
   PermissionDecision,
@@ -228,7 +229,7 @@ interface ChatViewProps {
   draft: string;
   onDraft: (value: string) => void;
   attachments: Attachment[];
-  uploading: boolean;
+  uploading?: UploadProgress;
   onAttachFiles: (files: File[]) => void;
   onRemoveAttachment: (id: string) => void;
   onSend: (onAccepted?: (threadId: string) => void) => void;

@@ -12,6 +12,7 @@ import { SkillsModal } from "./components/SkillsModal";
 import { Toasts, type ToastItem, type ToastKind } from "./components/Toasts";
 import type {
   Attachment,
+  UploadProgress,
   Bootstrap,
   ChatMessage,
   ModelConfig,
@@ -128,7 +129,7 @@ export default function App() {
     preferences.setItem("kernel.drafts", entries.length ? JSON.stringify(Object.fromEntries(entries)) : null);
   }, [drafts]);
   const [attachments, setAttachments] = useState<Record<string, Attachment[]>>({});
-  const [uploading, setUploading] = useState<Record<string, number>>({});
+  const [uploading, setUploading] = useState<Record<string, UploadProgress>>({});
   const [draftModelId, setDraftModelId] = useState<string | null>(null);
   const [draftWorkspace, setDraftWorkspace] = useState<string | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
@@ -371,49 +372,55 @@ export default function App() {
   const draftKey = thread?.id || "new";
   const draft = drafts[draftKey] ?? "";
   const composerAttachments = attachments[draftKey] ?? [];
-  const uploadingHere = (uploading[draftKey] ?? 0) > 0;
+  const uploadingHere = uploading[draftKey];
   const setDraft = (value: string) => {
     setDrafts((current) => ({ ...current, [draftKey]: value }));
   };
 
   const attachFiles = async (files: File[]) => {
+    if (uploadingHere || creatingThread.current || runningHere) return;
     const key = draftKey;
     const room = Math.max(0, 10 - composerAttachments.length);
     if (!room) {
       notify("К одному сообщению можно прикрепить не больше 10 файлов", "error");
       return;
     }
+    let total = composerAttachments.reduce((sum, file) => sum + file.size, 0);
     const selected = files.slice(0, room);
     if (files.length > room) {
       notify(`Лимит — 10 файлов на сообщение. Добавлены первые ${room}.`, "error");
     }
-    setUploading((current) => ({ ...current, [key]: (current[key] || 0) + selected.length }));
+    const controller = new AbortController();
+    const cancel = () => controller.abort();
+    const maxBytes = 5 * 1024 ** 3;
     for (const file of selected) {
+      if (controller.signal.aborted) break;
       try {
         if (!file.size) throw new Error(`Файл «${file.name}» пустой`);
-        if (file.size > 25 * 1024 * 1024) {
-          throw new Error(`Файл «${file.name}» больше 25 МБ`);
+        if (file.size > maxBytes) throw new Error(`Файл «${file.name}» больше 5 ГБ`);
+        if (total + file.size > maxBytes) {
+          throw new Error(`Не добавлен «${file.name}». Общий размер вложений не должен превышать 5 ГБ.`);
         }
-        const uploaded = await api.uploadFile(file);
-        setAttachments((current) => ({
-          ...current,
-          [key]: [...(current[key] || []), uploaded],
+        const progress = (loaded: number) => setUploading(current => ({
+          ...current, [key]: { name: file.name, size: file.size, loaded, cancel },
         }));
+        progress(0);
+        const uploaded = await api.uploadFile(file, controller.signal, progress);
+        total += uploaded.size;
+        setAttachments(current => ({ ...current, [key]: [...(current[key] || []), uploaded] }));
       } catch (err) {
-        notify(err instanceof Error ? err.message : String(err), "error");
-      } finally {
-        setUploading((current) => {
-          const next = { ...current };
-          const left = Math.max(0, (next[key] || 0) - 1);
-          if (left) next[key] = left;
-          else delete next[key];
-          return next;
-        });
+        if (!controller.signal.aborted) notify(err instanceof Error ? err.message : String(err), "error");
       }
     }
+    setUploading(current => {
+      const next = { ...current };
+      delete next[key];
+      return next;
+    });
   };
 
   const removeAttachment = (id: string) => {
+    if (runningHere || creatingThread.current) return;
     const key = draftKey;
     setAttachments((current) => ({
       ...current,
@@ -424,6 +431,10 @@ export default function App() {
 
   const newChat = async (keepWorkspace = false) => {
     if (creatingThread.current) return;
+    if (keepWorkspace && uploading.new) {
+      notify("Дождитесь загрузки файлов нового чата или отмените её", "error");
+      return;
+    }
     // A project needs a real thread for its API. Ordinary chats are lazy.
     if (!keepWorkspace) {
       ++loadSequence.current;
@@ -633,7 +644,7 @@ export default function App() {
     attachments?: Attachment[];
   }) => {
     unlockKernelSounds();
-    if (running) return;
+    if (running || (uploadingHere && !options?.edit)) return;
     const content = (options?.content ?? draft).trim();
     const sendAttachments =
       options?.attachments ?? (options?.edit ? [] : composerAttachments);
@@ -912,6 +923,7 @@ export default function App() {
     setDeleting(true);
     try {
       await api.deleteThread(deleteTarget.id);
+      uploading[deleteTarget.id]?.cancel();
       await window.forgeDesktop?.closeThreadPreviews(deleteTarget.id).catch(() => {
         notify("Не удалось закрыть предпросмотр. Перезапустите Kernel.", "error");
       });

@@ -59,6 +59,7 @@ export function toolIcon(tool: string): LucideIcon {
       return FileText;
     case "list_files":
       return FolderOpen;
+    case "read_attachment":
     case "read_file":
       return FileText;
     case "write_file":

@@ -50,7 +50,7 @@ import {
   deleteUploads,
   getUpload,
   normalizeChatAttachments,
-  saveUpload,
+  saveUploadStream,
 } from "./uploads.mjs";
 import { newId, now, safeThreadId } from "./util.mjs";
 
@@ -426,13 +426,14 @@ app.delete("/api/memory", route(async (req, res) => {
 
 // ---------- Вложения ----------
 
-const uploadBody = express.raw({ type: () => true, limit: "26mb" });
-
-app.post("/api/uploads", uploadBody, route(async (req, res) => {
-  const name = String(req.query.name || "файл");
-  const mimeType = String(req.query.type || "");
-  const buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
-  const attachment = await saveUpload(buffer, { name, mimeType });
+app.post("/api/uploads", route(async (req, res) => {
+  if (!req.is("application/octet-stream")) throw httpError(415, "Ожидался поток файла");
+  const length = req.get("content-length");
+  const attachment = await saveUploadStream(req.iterator({ destroyOnReturn: false }), {
+    name: String(req.query.name || "файл"),
+    mimeType: String(req.query.type || ""),
+    length: length == null ? undefined : Number(length),
+  });
   res.status(201).json({ attachment });
 }));
 
@@ -987,6 +988,9 @@ const server = app.listen(PORT, HOST, () => {
 
   console.log("");
 });
+
+// Allow large local uploads on slower disks. Header and idle limits stay separate.
+server.requestTimeout = 30 * 60 * 1000;
 
 server.on("error", async (error) => {
   await Promise.allSettled([

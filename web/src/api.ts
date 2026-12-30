@@ -108,30 +108,27 @@ export const api = {
   sendChat: (threadId: string, input: { content: string; attachments?: Attachment[]; parentId?: string | null; modelId?: string }) =>
     request<{ ok: boolean }>(`/api/threads/${threadId}/chat`, { method: "POST", body: JSON.stringify(input) }),
 
-  uploadFile: async (file: File, signal?: AbortSignal): Promise<Attachment> => {
-    const params = new URLSearchParams({
-      name: file.name || "файл",
-      type: file.type || "application/octet-stream",
-    });
-    const res = await fetch(`/api/uploads?${params.toString()}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/octet-stream" },
-      body: file,
-      signal,
-    });
-    const text = await res.text();
-    let data: { attachment?: Attachment; error?: string } | null = null;
-    try {
-      data = text ? JSON.parse(text) : null;
-    } catch {
-      /* keep the raw text below */
-    }
-    if (!res.ok) {
-      throw new Error(data?.error || text || `HTTP ${res.status}`);
-    }
-    if (!data?.attachment) throw new Error("Сервер не вернул данные вложения");
-    return data.attachment;
-  },
+  uploadFile: (file: File, signal: AbortSignal, progress: (loaded: number) => void) =>
+    new Promise<Attachment>((resolve, reject) => {
+      const params = new URLSearchParams({ name: file.name || "файл", type: file.type || "application/octet-stream" });
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", `/api/uploads?${params}`);
+      xhr.setRequestHeader("Content-Type", "application/octet-stream");
+      xhr.responseType = "json";
+      const abort = () => xhr.abort();
+      xhr.upload.onprogress = event => progress(event.loaded);
+      xhr.onload = () => {
+        if (xhr.status === 201 && xhr.response?.attachment) resolve(xhr.response.attachment);
+        else reject(new Error(xhr.response?.error || `Не удалось загрузить файл (HTTP ${xhr.status})`));
+      };
+      xhr.onerror = () => reject(new Error(`Загрузка «${file.name}» прервана. Проверьте файл и свободное место на диске.`));
+      xhr.onabort = () => reject(new DOMException("Загрузка отменена", "AbortError"));
+      xhr.onloadend = () => signal.removeEventListener("abort", abort);
+      signal.throwIfAborted();
+      signal.addEventListener("abort", abort, { once: true });
+      // Pass the disk-backed File directly, without allocating an ArrayBuffer or base64 string.
+      xhr.send(file);
+    }),
 
   deleteUpload: (id: string) =>
     request<{ ok: boolean }>(`/api/uploads/${id}`, { method: "DELETE" }),

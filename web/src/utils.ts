@@ -101,6 +101,7 @@ export function formatBytes(bytes: number): string {
   const value = Math.max(0, Number(bytes) || 0);
   if (value < 1024) return `${Math.round(value)} Б`;
   if (value < 1024 ** 2) return `${(value / 1024).toFixed(value < 10 * 1024 ? 1 : 0)} КБ`;
+  if (value >= 1024 ** 3) return `${Number((value / 1024 ** 3).toFixed(2))} ГБ`;
   return `${(value / 1024 ** 2).toFixed(value < 10 * 1024 ** 2 ? 1 : 0)} МБ`;
 }
 

@@ -1,6 +1,6 @@
 {
   "name": "kernel-local-ai",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "type": "module",
   "description": "Локальная среда для AI-агентов: модели, навыки, инструменты и интернет",
@@ -22,7 +22,7 @@
     "account": "node account/server.mjs",
     "test:ui": "node --test scripts/ui.e2e.mjs",
     "smoke": "node --test scripts/lifecycle.test.mjs",
-    "test:desktop": "node --test scripts/desktop.e2e.mjs",
+    "test:desktop": "node --test --test-concurrency=1 scripts/desktop.e2e.mjs scripts/attachments.e2e.mjs",
     "account:backup": "node account/backup.mjs"
   },
   "main": "electron/main.cjs",
@@ -35,14 +35,7 @@
     "asarUnpack": [
       "node_modules/node-pty/**/*"
     ],
-    "files": [
-      "electron/**/*",
-      "!node_modules/node-pty/{deps,src,scripts,third_party,typings}/**/*",
-      "!node_modules/node-pty/prebuilds/{linux-*,win32-arm64}/**/*",
-      "server/**/*",
-      "dist/**/*",
-      "package.json"
-    ],
+    "afterPack": "scripts/verify-package.cjs",
     "directories": {
       "output": "release"
     },
@@ -52,10 +45,24 @@
       "minimumSystemVersion": "13.3",
       "icon": "build/kernel.png",
       "target": "dir",
-      "files": ["!node_modules/node-pty/prebuilds/win32-*/**/*"]
+      "files": [
+        "electron/**/*",
+        "server/**/*",
+        "dist/**/*",
+        "package.json",
+        "!node_modules/node-pty/{deps,src,scripts,third_party,typings}/**/*",
+        "!node_modules/node-pty/prebuilds/{linux-*,win32-*}/**/*"
+      ]
     },
     "win": {
-      "files": ["!node_modules/node-pty/prebuilds/darwin-*/**/*"],
+      "files": [
+        "electron/**/*",
+        "server/**/*",
+        "dist/**/*",
+        "package.json",
+        "!node_modules/node-pty/{deps,src,scripts,third_party,typings}/**/*",
+        "!node_modules/node-pty/prebuilds/{linux-*,win32-arm64,darwin-*}/**/*"
+      ],
       "extraResources": [{ "from": "updates", "to": "updates", "filter": ["*.cjs", "config.json", "KernelHello.exe"] }],
       "icon": "build/kernel.ico",
       "target": [
@@ -104,6 +111,7 @@
     "rehype-highlight": "^7.0.1",
     "remark-gfm": "^4.0.0",
     "undici": "7.30.2",
+    "unpdf": "3.1.1",
     "yaml": "2.9.1",
     "yauzl": "^3.4.0",
     "yazl": "^3.3.1"

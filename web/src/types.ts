@@ -227,6 +227,13 @@ export interface ToolPart extends BasePart {
 
 export type Part = ReasoningPart | TextPart | ToolPart;
 
+export interface UploadProgress {
+  name: string;
+  size: number;
+  loaded: number;
+  cancel: () => void;
+}
+
 export interface Attachment {
   id?: string | null;
   name: string;

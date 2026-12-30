@@ -4,7 +4,6 @@ import {
   Terminal,
   Check,
   ChevronDown,
-  FileText,
   FolderOpen,
   Image as ImageIcon,
 
@@ -18,7 +17,8 @@ import {
   Zap,
   type LucideIcon,
 } from "lucide-react";
-import type { Attachment, ModelConfig, PermissionMode } from "../types";
+import type { Attachment, UploadProgress, ModelConfig, PermissionMode } from "../types";
+import { AttachmentCard } from "./AttachmentCard";
 import { cn, folderName, formatBytes } from "../utils";
 import { providerIcon } from "./icons";
 import { Spinner } from "./ui";
@@ -261,7 +261,7 @@ interface ComposerProps {
   skillsEnabled: number;
   focusKey: string;
   attachments: Attachment[];
-  uploading: boolean;
+  uploading?: UploadProgress;
   onAttachFiles: (files: File[]) => void;
   onRemoveAttachment: (id: string) => void;
   onSelectModel: (id: string) => void;
@@ -300,6 +300,27 @@ export function Composer({
   const ref = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const composing = useRef(false);
+  const [dragging, setDragging] = useState(false);
+
+  useEffect(() => {
+    // Dropping a file outside the composer must never navigate away from the IDE.
+    const preventFileNavigation = (event: DragEvent) => {
+      if (event.dataTransfer?.types.includes("Files")) event.preventDefault();
+    };
+    const reset = () => setDragging(false);
+    window.addEventListener("dragover", preventFileNavigation);
+    window.addEventListener("drop", preventFileNavigation);
+    window.addEventListener("drop", reset);
+    window.addEventListener("dragend", reset);
+    window.addEventListener("blur", reset);
+    return () => {
+      window.removeEventListener("dragover", preventFileNavigation);
+      window.removeEventListener("drop", preventFileNavigation);
+      window.removeEventListener("drop", reset);
+      window.removeEventListener("dragend", reset);
+      window.removeEventListener("blur", reset);
+    };
+  }, []);
   const pointerFocusAt = useRef(0);
   const hasModel = models.length > 0;
   const hasContent = Boolean(value.trim() || attachments.length);
@@ -331,7 +352,47 @@ export function Composer({
 
   return (
     <div className="composer-wrap">
-      <div className={cn("composer", running && "is-running")}>
+      <div
+        className={cn("composer", running && "is-running")}
+        onDragOver={event => {
+          if (!event.dataTransfer.types.includes("Files")) return;
+          event.preventDefault();
+          event.dataTransfer.dropEffect = running || uploading ? "none" : "copy";
+          setDragging(!running && !uploading);
+        }}
+        onDragLeave={event => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false);
+        }}
+        onDrop={event => {
+          if (!event.dataTransfer.types.includes("Files")) return;
+          event.preventDefault();
+          setDragging(false);
+          if (running || uploading) return;
+          const files = Array.from(event.dataTransfer.files);
+          if (files.length) onAttachFiles(files);
+          ref.current?.focus({ preventScroll: true });
+        }}
+      >
+        {dragging && <div className="composer-drop" role="status"><Plus size={19} />Отпустите, чтобы прикрепить</div>}
+        {attachments.length || uploading ? (
+          <div className="composer-attachments" aria-label="Вложения" aria-live="polite">
+            {attachments.map((file, index) => (
+              <AttachmentCard key={file.id || index} file={file} onRemove={onRemoveAttachment} />
+            ))}
+            {uploading && (
+              <div className="attachment-card is-uploading">
+                <Spinner size={15} />
+                <span className="attachment-card-text">
+                  <span className="attachment-card-name" title={uploading.name}>{uploading.name}</span>
+                  <span>{uploading.loaded >= uploading.size ? "Сохранение…" :
+                    `${Math.floor(uploading.loaded / uploading.size * 100)}% · ${formatBytes(uploading.loaded)} из ${formatBytes(uploading.size)}`}</span>
+                </span>
+                <button type="button" className="composer-attachment-remove" title="Отменить загрузку"
+                  aria-label="Отменить загрузку" onClick={uploading.cancel}><X size={14} /></button>
+              </div>
+            )}
+          </div>
+        ) : null}
 
         <textarea
           ref={ref}
@@ -352,6 +413,11 @@ export function Composer({
           value={value}
           rows={1}
           placeholder="Опишите задачу или приложите файлы…"
+          onPaste={event => {
+            if (!event.clipboardData.files.length || running || uploading) return;
+            event.preventDefault();
+            onAttachFiles(Array.from(event.clipboardData.files));
+          }}
           onChange={(event) => onChange(event.target.value)}
           onCompositionStart={() => {
             composing.current = true;
@@ -367,45 +433,6 @@ export function Composer({
           }}
           aria-label="Сообщение"
         />
-        {attachments.length || uploading ? (
-          <div className="composer-attachments">
-            {attachments.map((attachment, index) => {
-              const isImage = String(attachment.mimeType || "").startsWith("image/");
-              return (
-                <div
-                  className={cn("composer-attachment", isImage && "is-image")}
-                  key={attachment.id || `${attachment.name}:${index}`}
-                  title={attachment.name}
-                >
-                  {isImage && attachment.url ? (
-                    <img src={attachment.url} alt="" />
-                  ) : (
-                    <FileText size={14} />
-                  )}
-                  <span className="composer-attachment-name">{attachment.name}</span>
-                  <span className="composer-attachment-size">{formatBytes(attachment.size)}</span>
-                  {attachment.id ? (
-                    <button
-                      type="button"
-                      className="composer-attachment-remove"
-                      onClick={() => onRemoveAttachment(attachment.id!)}
-                      title="Убрать вложение"
-                      aria-label={`Убрать ${attachment.name}`}
-                    >
-                      <X size={12} />
-                    </button>
-                  ) : null}
-                </div>
-              );
-            })}
-            {uploading ? (
-              <div className="composer-attachment is-uploading">
-                <Spinner size={13} />
-                <span>Загрузка…</span>
-              </div>
-            ) : null}
-          </div>
-        ) : null}
         {imageNeedsVision ? (
           <div className="composer-vision-hint">
             <ImageIcon size={13} />
@@ -432,8 +459,8 @@ export function Composer({
               type="button"
               className="composer-chip attach-chip"
               onClick={() => fileRef.current?.click()}
-              disabled={running}
-              title="Прикрепить файлы (до 25 МБ каждый)"
+              disabled={running || Boolean(uploading)}
+              title="Прикрепить файлы (до 5 ГБ на сообщение)"
             >
               <Plus size={18} />
               <span className="chip-label">Файл</span>
@@ -489,7 +516,7 @@ export function Composer({
         </div>
       </div>
       <div className="workspace-row">
-        <button type="button" className="project-select" onClick={onPickWorkspace} disabled={running} title={workspace}>
+        <button type="button" className="project-select" onClick={onPickWorkspace} disabled={running || Boolean(uploading)} title={workspace}>
           <FolderOpen size={14} /><span>{workspace ? folderName(workspace) : "Выбрать проект"}</span><ChevronDown size={12}/>
         </button>
         <button type="button" className="terminal-toggle" onClick={onOpenTools} title="Настроить команды и запуск приложений">

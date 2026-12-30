@@ -69,6 +69,8 @@ export async function createBackup() {
   try {
     await fs.mkdir(path.join(temp, "data"), { recursive: true });
     await fs.writeFile(path.join(temp,"data","settings.json"),JSON.stringify(serializableSettings(await loadSettings())),{mode:0o600,flag:"wx"});
+    // Reject oversized backups before copying multi-gigabyte attachments to temp.
+    await directoryBytes(path.join(DATA_DIR, "uploads"));
     const dataFiles = ["memory.json", "threads", "uploads"];
     for (const name of dataFiles) await copyIfPresent(path.join(DATA_DIR, name), path.join(temp, "data", name));
     await copyIfPresent(SKILLS_DIR, path.join(temp, "skills"));

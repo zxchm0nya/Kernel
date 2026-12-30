@@ -9,8 +9,6 @@ import {
   ChevronRight,
   Copy,
   ExternalLink,
-  FileText,
-  Image as ImageIcon,
   Pencil,
   RefreshCw,
   Sparkles,
@@ -20,12 +18,12 @@ import {
   cn,
   copyText,
   extractDomain,
-  formatBytes,
   formatDuration,
   formatNumber,
   formatTime,
   getSiblings,
 } from "../utils";
+import { AttachmentCard } from "./AttachmentCard";
 import { toolIcon } from "./icons";
 import { liveActivity, splitActivity } from "../activity";
 import { Markdown } from "./Markdown";
@@ -423,14 +421,14 @@ export function MessageView({
               />
             ) : null}
             <div className="user-actions">
-              <button
+              {message.content.trim() && <button
                 type="button"
                 className="icon-btn icon-btn-sm"
                 onClick={() => copy(message.content)}
                 title="Скопировать"
               >
                 {copied ? <Check size={13} /> : <Copy size={13} />}
-              </button>
+              </button>}
               <button
                 type="button"
                 className="icon-btn icon-btn-sm"
@@ -447,64 +445,12 @@ export function MessageView({
           </div>
           {message.attachments?.length ? (
             <div className="user-attachments">
-              {message.attachments.map((attachment, index) => {
-                const href = attachment.url || attachment.dataUrl;
-                const isImage =
-                  String(attachment.mimeType || "").startsWith("image/") && Boolean(href);
-                const key = attachment.id || `${attachment.name}:${index}`;
-                const card = (
-                  <>
-                    {isImage ? (
-                      <img
-                        className="attachment-card-thumb"
-                        src={href}
-                        alt={attachment.name}
-                        loading="lazy"
-                      />
-                    ) : (
-                      <span className="attachment-card-icon">
-                        {String(attachment.mimeType || "").startsWith("image/") ? (
-                          <ImageIcon size={16} />
-                        ) : (
-                          <FileText size={16} />
-                        )}
-                      </span>
-                    )}
-                    <span className="attachment-card-text">
-                      <span className="attachment-card-name" title={attachment.name}>
-                        {attachment.name}
-                      </span>
-                      <span className="attachment-card-size">
-                        {formatBytes(attachment.size)}
-                        {isImage ? " · изображение" : ""}
-                      </span>
-                    </span>
-                  </>
-                );
-                return href ? (
-                  <a
-                    key={key}
-                    className={cn("attachment-card", isImage && "is-image")}
-                    href={href}
-                    target="_blank"
-                    rel="noreferrer noopener"
-                    title={attachment.name}
-                  >
-                    {card}
-                  </a>
-                ) : (
-                  <div
-                    key={key}
-                    className={cn("attachment-card", isImage && "is-image")}
-                    title={attachment.name}
-                  >
-                    {card}
-                  </div>
-                );
-              })}
+              {message.attachments.map((file, index) => (
+                <AttachmentCard key={file.id || index} file={file} />
+              ))}
             </div>
           ) : null}
-          {message.content ? <div className="user-bubble">{message.content}</div> : null}
+          {message.content.trim() ? <div className="user-bubble">{message.content}</div> : null}
         </div>
       </div>
     );

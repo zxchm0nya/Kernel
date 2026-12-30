@@ -1218,6 +1218,8 @@ export function toolMeta(name, args = {}) {
       return { label: "Проверяет страницу", title: `${a.action || "inspect"}${a.selector ? `: ${truncate(a.selector, 70)}` : ""}` };
     case "list_files":
       return { label: "Смотрит файлы", title: `Файлы: ${a.path || "."}` };
+    case "read_attachment":
+      return { label: "Читает вложение", title: `Вложение №${a.number}` };
     case "read_file":
       return { label: "Читает файл", title: `Чтение: ${a.path || ""}` };
     case "write_file":
@@ -1361,6 +1363,19 @@ export async function executeTool(name, rawArgs, ctx) {
     if (name === "list_files") {
       if (!settings.tools.files) return toolError("Файловые инструменты отключены");
       return await runListFiles(args, settings);
+    }
+    if (name === "read_attachment") {
+      // Only this turn can grant a reader. Never accept paths or global upload IDs.
+      const doc = ctx.extraText?.get(Number(args.number));
+      const start = Number(args.offset);
+      const size = doc?.readRange ? doc.size : doc?.text.length;
+      if (!doc || !Number.isSafeInteger(start) || start < 0 || start >= size) {
+        return toolError("Проверьте номер вложения и позицию в тексте");
+      }
+      const { text, end } = doc.readRange ? await doc.readRange(start)
+        : { text: doc.text.slice(start, start + 3500), end: Math.min(start + 3500, size) };
+      const next = end < size ? "Далее offset=" + end : doc.truncated ? "Текст обрезан" : "Конец файла";
+      return { ok: true, output: `${doc.name} [${start}–${end}]\n${text}\n${next}` };
     }
     if (name === "read_file") {
       if (!settings.tools.files) return toolError("Файловые инструменты отключены");
