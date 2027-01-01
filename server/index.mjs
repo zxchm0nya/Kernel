@@ -32,6 +32,9 @@ import { runAgent, selectedSkill } from "./agent.mjs";
 import { addMemory, clearMemory, deleteMemory, listMemory } from "./memory.mjs";
 import { findManagedOllamaModel, stopManagedOllama } from "./ollama-runtime.mjs";
 import { stopLlamaCppServer } from "./providers/llamacpp-runtime.mjs";
+import { detectBasalt } from "./providers/basalt.mjs";
+import { installStatus } from "./providers/basalt-install.mjs";
+import { precision } from "./providers/quantize.mjs";
 import { nameCompletedThread } from "./thread-title.mjs";
 import { discoverModels, streamModel } from "./providers/index.mjs";
 import { downloadHuggingFaceGguf, listHuggingFaceGgufs } from "./huggingface.mjs";
@@ -779,6 +782,18 @@ app.post("/api/models/:id/measure", route(async (req, res) => {
       .catch(() => { throw httpError(502, "Нет ответа. Проверьте файл, параметры подключения и свободную память."); });
     res.json(result);
   } finally { measuring = false; }
+}));
+
+app.get("/api/basalt/status",route(async (req,res) => {
+  const device = await detectBasalt();
+  res.json({status:device ? installStatus(device.home) : ""});
+}));
+
+app.get("/api/models/:id/engine", route(async (req,res) => {
+  const model = requireModel(await loadSettings(),req.params.id);
+  const device = await detectBasalt();
+  res.json({gpu:device?.gpu, label:device?.label, installed:!!device?.installed,
+    bits:precision(model.modelPath), canConvert:process.platform==="win32" && process.arch==="x64"});
 }));
 
 app.get("/api/models", route(async (req, res) => {

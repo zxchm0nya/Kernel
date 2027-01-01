@@ -14,7 +14,10 @@ module.exports = (win, trusted, backend) => {
       config.publicKey.startsWith("-----BEGIN PUBLIC KEY-----") &&
       require("node:crypto").createPublicKey(config.publicKey).asymmetricKeyType === "ed25519");
   } catch { /* Leave unconfigured builds offline. */ }
-  let state = { phase: enabled ? "idle" : "disabled" };
+  const publicOnly = app.isPackaged && Object.keys(config).length === 0;
+  const publicConfig = publicOnly && supported ? {channel:"github",
+    publicKey:require("node:fs").readFileSync(path.join(dir,"release-public.pem"),"utf8")} : null;
+  let state = { phase: enabled || publicOnly ? "idle" : "disabled" };
   function publish(phase, extra) {
     state = { phase, ...extra };
     if (!win.isDestroyed()) win.webContents.send("kernel:update-state", state);
@@ -28,15 +31,28 @@ module.exports = (win, trusted, backend) => {
   delete process.env.KERNEL_UPDATE_OWNER;
   if (enabled && rollback) publish("rollback");
   ipcMain.on("kernel:boot-ready", event => {
-    if (!enabled || !trusted(event)) return;
-    if (/^[0-9a-f-]{36}$/.test(nonce)) {
+    if (!(enabled || publicOnly) || !trusted(event)) return;
+    if (enabled && /^[0-9a-f-]{36}$/.test(nonce)) {
       require(path.join(dir,"core.cjs")).write(path.join(root,".kernel-ready-"+nonce),app.getVersion());
       nonce = undefined;
     }
-    if (!checked && !rollback) void run("check");
+    if (!checked && !rollback) {
+      void run("check");
+      if (publicOnly) {
+        const timer = setInterval(() => {
+          if (["idle","current","notice","unavailable","limited","error"].includes(state.phase)) void run("check");
+        },3600000);
+        timer.unref();
+        win.once("closed",()=>clearInterval(timer));
+      }
+    }
   });
   ipcMain.handle("kernel:update", async (event, action) => {
-    if (!trusted(event) || !enabled) return { phase:"disabled" };
+    if (!trusted(event) || !(enabled || publicOnly)) return { phase:"disabled" };
+    if (publicOnly && action === "open" && state.phase === "notice" && release?.url) {
+      await shell.openExternal(release.url);
+      return state;
+    }
     return run(action);
   });
   async function run(action) {
@@ -44,8 +60,7 @@ module.exports = (win, trusted, backend) => {
     if (operation || !["check","install","setup"].includes(action)) return state;
     if (state.retryAt > Date.now()) return state;
     if (action==="setup" && (state.phase!=="full" || !release?.m.setup)) return state;
-    const { sha, directory, read, write, reconstruct, nativeDigest } = require(path.join(dir, "core.cjs"));
-    const { latest, download, saveInstaller } = feed;
+    if (publicOnly && action !== "check" && action !== "setup") return state;
     operation = new AbortController();
     const { signal } = operation;
     const staged = path.join(root, ".kernel-next");
@@ -55,15 +70,31 @@ module.exports = (win, trusted, backend) => {
         checked = true;
         release = undefined;
         publish("checking");
-        release = await latest(config, app.getVersion(), signal);
+        if (publicOnly) {
+          release = await require("./public-releases.cjs").notice(app.getVersion(), signal);
+          signal.throwIfAborted();
+          if (!publicConfig || !release.manifest) {
+            return publish(release.phase, {version:release.version, preview:release.preview, tagOnly:release.tagOnly});
+          }
+          // A community build has no signed delta baseline. Verify the full
+          // installer using the same pinned key as ci/verify-download.mjs.
+          const verified = await feed.latest(publicConfig,app.getVersion(),signal);
+          signal.throwIfAborted();
+          if (verified.phase !== "full" || verified.m.version !== release.version) throw Error("Release changed");
+          release = verified;
+          return publish("full",{version:verified.m.version,notes:verified.m.notes});
+        }
+        release = await feed.latest(config, app.getVersion(), signal);
         signal.throwIfAborted();
         const { phase, m } = release;
         return publish(phase, m && {version:m.version, notes:m.notes});
       }
+      const { sha, directory, read, write, reconstruct, nativeDigest } = require(path.join(dir, "core.cjs"));
+      const { download, saveInstaller } = feed;
       if (action==="setup") {
         const info={version:release.m.version,notes:release.m.notes};
         publish("downloading", info);
-        const file=await saveInstaller(config,release,app.getPath("downloads"),signal,
+        const file=await saveInstaller(publicConfig || config,release,app.getPath("downloads"),signal,
           percent=>publish("downloading",{...info,percent}));
         shell.showItemInFolder(file);
         return publish("saved",info);

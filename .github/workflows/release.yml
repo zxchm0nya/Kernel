@@ -38,6 +38,10 @@ jobs:
       - run: npm run test:account
         timeout-minutes: 5
       - run: npm run build
+      - name: Build Basalt Ampere native engine for RTX 30
+        run: |
+          python -m pip install --only-binary=:all: cmake==3.31.6 ninja==1.11.1.4
+          python ci/build-ampere.py
       - run: npx --no-install playwright-core install chromium
       - run: npm run test:ui
       - run: npm run test:desktop

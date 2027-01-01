@@ -1954,6 +1954,24 @@ button:disabled {
   flex: 0 0 auto;
 }
 
+.model-precision {
+  padding: 10px 13px;
+  border-top: 1px solid var(--border-strong);
+  display: grid;
+  gap: 5px;
+  flex-shrink: 0;
+  font-size: 12px;
+}
+.model-precision small { color: #aaaab5; font-size: 11px; overflow-wrap: anywhere; }
+.model-precision [role=alert] { color: #ffa2a2; }
+.model-precision button { padding: 0; border: 0; background: transparent; text-align: left; }
+.model-precision button:disabled { opacity: .65; cursor: default; }
+.model-precision [role=switch] { display:flex; justify-content:space-between; align-items:center; }
+.model-precision i { background:#53545e; border-radius:12px; width:30px; padding:3px; }
+.model-precision i::after { content:""; display:block; background:white; width:12px; height:12px; border-radius:50%; transition:transform .15s; }
+.model-precision [aria-checked=true] i { background:#2975db; }
+.model-precision [aria-checked=true] i::after { transform:translateX(12px); }
+.model-precision .model-pack { color:#91c1ff; font-size:11px; }
 .model-popover-foot {
   display: flex;
   gap: 2px;

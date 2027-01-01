@@ -4,6 +4,8 @@ import net from "node:net";
 import { execFile, spawn } from "node:child_process";
 import {pinnedRuntime,prepareRuntime,verifyRuntime} from "./pinned-runtime.mjs";
 import { DATA_DIR } from "../store.mjs";
+import { startBasalt, stopBasalt } from "./basalt.mjs";
+import { q4Copy } from "./quantize.mjs";
 import { findGgufForModel, isEmbeddingGguf, isUsableGguf } from "./gguf-locator.mjs";
 
 let startup = null;
@@ -195,8 +197,14 @@ async function startServer(modelPath, requestedContext, runtime, kind, { quantiz
   );
 }
 
-async function ensureLlamaCppServerUnlocked(model) {
+async function ensureLlamaCppServerUnlocked(model,signal) {
   const explicitPath = String(model.modelPath || "").trim();
+  const pack = (model.fourBit && model.basaltPath) || (/\.basalt$/i.test(explicitPath) && explicitPath);
+  if (pack) {
+    killCurrentProcess();
+    return startBasalt(model,pack,availablePort,signal);
+  }
+  stopBasalt();
   let modelPath = explicitPath;
   if (explicitPath) {
     if (isEmbeddingGguf(explicitPath)) {
@@ -229,6 +237,7 @@ async function ensureLlamaCppServerUnlocked(model) {
     model.modelPath = found;
   }
 
+  if (model.fourBit) modelPath = await q4Copy(DATA_DIR,modelPath);
   if (
     activeBaseUrl &&
     activeModel === modelPath &&
@@ -305,7 +314,7 @@ async function ensureLlamaCppServerUnlocked(model) {
   throw lastError || new Error("Не удалось запустить llama.cpp.");
 }
 
-export function ensureLlamaCppServer(model) {
+export function ensureLlamaCppServer(model,signal) {
   const previous = startup;
   const current = (async () => {
     if (previous) {
@@ -315,7 +324,7 @@ export function ensureLlamaCppServer(model) {
         // A failed launch must not block the next model from starting.
       }
     }
-    return ensureLlamaCppServerUnlocked(model);
+    return ensureLlamaCppServerUnlocked(model,signal);
   })();
   const tracked = current.finally(() => {
     if (startup === tracked) startup = null;
@@ -324,7 +333,7 @@ export function ensureLlamaCppServer(model) {
   return tracked;
 }
 
-export async function acquireLlamaCppRequest(model) {
+export async function acquireLlamaCppRequest(model,signal) {
   const previous = requestQueue;
   let releaseTurn;
   requestQueue = new Promise((resolve) => {
@@ -332,7 +341,7 @@ export async function acquireLlamaCppRequest(model) {
   });
   await previous;
   try {
-    await ensureLlamaCppServer(model);
+    await ensureLlamaCppServer(model,signal);
   } catch (error) {
     releaseTurn();
     throw error;
@@ -346,6 +355,7 @@ export async function acquireLlamaCppRequest(model) {
 }
 
 export async function stopLlamaCppServer() {
+  stopBasalt();
   killCurrentProcess();
   activeModel = "";
   activeBaseUrl = "";

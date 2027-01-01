@@ -23,9 +23,14 @@ export async function* streamOpenAI(args) {
     return;
   }
 
-  const release = await acquireLlamaCppRequest(args.model);
+  // An engine's transient API address and pack alias must never replace the
+  // saved model profile or inherit a remote provider's credentials.
+  const local = {...args.model, apiKey:""};
+  const release = await acquireLlamaCppRequest(local,args.signal);
   try {
-    yield* streamOpenAIUnlocked(args);
+    const basalt = (local.fourBit && local.basaltPath) || /\.basalt$/i.test(local.modelPath);
+    if (basalt) local.provider = "openai";
+    yield* streamOpenAIUnlocked({...args,model:local,localSkill:true});
   } finally {
     release();
   }

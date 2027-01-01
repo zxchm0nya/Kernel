@@ -17,6 +17,15 @@ module.exports = async function verifyPackage({ appOutDir, electronPlatformName,
     throw Error("Unexpected app.asar contents. Check the platform file filters before packaging.");
   }
   if (electronPlatformName === "win32") await bundleWindowsCpu(resources);
+  if (["win32","linux"].includes(electronPlatformName)) {
+    const fs = require("node:fs/promises");
+    const source = path.resolve("generated","basalt-ampere");
+    const entry = electronPlatformName === "win32" ? "basalt.exe" : "basalt";
+    await fs.access(path.join(source,"bin",entry)).catch(()=>{
+      throw Error("Run python ci/build-ampere.py on the packaging host before building desktop installers.");
+    });
+    await fs.cp(source,path.join(resources,"basalt-ampere"),{recursive:true});
+  }
   console.log("Verified app.asar contents:", [...roots].sort().join(", "));
 };
 
@@ -31,10 +40,14 @@ async function bundleWindowsCpu(resources) {
   try {
     const file = path.join(temp, archive.name);
     const version = require("../server/providers/llama-pins.json").version;
-    const response = await fetch("https://github.com/ggml-org/llama.cpp/releases/download/" + version + "/" + archive.name,
-      { signal: AbortSignal.timeout(180000) });
-    if (!response.ok || Number(response.headers.get("content-length")) !== archive.bytes) throw Error("CPU archive unavailable");
-    await pipeline(response.body, createWriteStream(file, { flags:"wx" }));
+    const cached = path.resolve(".build-cache",archive.name);
+    if (await fs.stat(cached).catch(()=>null)) await fs.copyFile(cached,file);
+    else {
+      const response = await fetch("https://github.com/ggml-org/llama.cpp/releases/download/" + version + "/" + archive.name,
+        { signal: AbortSignal.timeout(180000) });
+      if (!response.ok || Number(response.headers.get("content-length")) !== archive.bytes) throw Error("CPU archive unavailable");
+      await pipeline(response.body, createWriteStream(file, { flags:"wx" }));
+    }
     await fs.mkdir(dir);
     await extractVerified(file, archive, dir);
     await verifyRuntime(dir, spec.files);

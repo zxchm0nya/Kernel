@@ -1050,6 +1050,10 @@ export default function App() {
         onSend={onAccepted => void sendMessage({ onAccepted })}
         onStop={() => void stopGeneration()}
         onSelectModel={(id) => void selectModel(id)}
+        onPrecision={async (id, fourBit, basaltPath) => {
+          const data = await api.updateModel(id,{fourBit,basaltPath});
+          setBootstrap(current => current ? {...current,settings:{...current.settings,models:data.models}} : current);
+        }}
         onAddModel={() => setModelModal({ open: true, editing: null })}
         onManageModels={() => setSettingsModal({ open: true, tab: "models" })}
         onOpenSkills={() => setSkillsOpen(true)}

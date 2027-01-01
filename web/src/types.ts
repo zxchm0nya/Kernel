@@ -7,6 +7,8 @@ export interface ModelConfig {
   baseUrl: string;
   model: string;
   modelPath?: string;
+  fourBit?: boolean;
+  basaltPath?: string;
   apiKey: string;
   hasApiKey?: boolean;
   contextWindow: number;
@@ -118,7 +120,7 @@ declare global {
       hello(action:'status'|'enable'|'disable'): Promise<{available:boolean;enabled:boolean;error?:boolean}>;
       transfer(kind: string,password: string,restore: boolean): Promise<string | undefined>;
       bootReady(): void;
-      update(action: "state" | "check" | "install" | "cancel" | "setup"): Promise<UpdateState>;
+      update(action: "state" | "check" | "install" | "cancel" | "setup" | "open"): Promise<UpdateState>;
       onUpdate(fn: (value: UpdateState) => void): () => void;
       startTerminal(id:string, cwd:string, cols:number, rows:number):Promise<void>;
       terminalInput(id:string, data:string|number|null, rows?:number):void;
@@ -126,7 +128,7 @@ declare global {
       selectSkillFolder?(): Promise<{folder:string; files:{path:string; contentBase64:string}[]} | null>;
       selectDirectory(defaultPath?: string): Promise<string | null>;
       notifyBackground(payload: { title: string; body: string }): void;
-      selectModelFile(): Promise<string | null>;
+      selectModelFile(pack?:"basalt"): Promise<string | null>;
       account(action: string, input?: Record<string, string>): Promise<import("./account").AccountReply>;
       readPreference(key: string): string | null;
       writePreference(key: string, value: string | null): void;
@@ -347,7 +349,9 @@ export type StreamEvent =
   | { type: "error"; data: { message: string } };
 
 export interface UpdateState {
-  phase: "disabled" | "idle" | "checking" | "current" | "available" | "full" | "downloading" | "ready" | "error" | "rollback" | "limited" | "unavailable" | "saved";
+  phase: "disabled" | "idle" | "checking" | "current" | "available" | "notice" | "full" | "downloading" | "ready" | "error" | "rollback" | "limited" | "unavailable" | "saved";
+  preview?: boolean;
+  tagOnly?: boolean;
   retryAt?: number;
   version?: string;
   notes?: string;

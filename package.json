@@ -78,7 +78,7 @@
         "!node_modules/node-pty/{deps,src,scripts,third_party,typings}/**/*",
         "!node_modules/node-pty/prebuilds/{linux-*,win32-arm64,darwin-*}/**/*"
       ],
-      "extraResources": [{ "from": "updates", "to": "updates", "filter": ["*.cjs", "config.json", "KernelHello.exe"] }],
+      "extraResources": [{ "from": "updates", "to": "updates", "filter": ["*.cjs", "config.json", "KernelHello.exe", "release-public.pem"] }],
       "icon": "build/kernel.ico",
       "target": [
         "nsis"

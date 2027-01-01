@@ -16,7 +16,7 @@ function useRelease() {
 }
 
 export function UpdateSettings() {
-  const {phase,version,retryAt} = useRelease();
+  const {phase,version,retryAt,preview,tagOnly} = useRelease();
   const api = window.forgeDesktop;
   if (!api?.onUpdate) return null;
   const status = {
@@ -24,6 +24,7 @@ export function UpdateSettings() {
     idle:"Проверка при запуске и по запросу.",
     checking:"Проверяем обновления…",
     current:"Установлена актуальная версия.",
+    notice:tagOnly ? "Обнаружен тег " + version + ". Релиз ещё не опубликован." : "Доступна " + (preview ? "тестовая " : "") + "версия " + version + " на GitHub.",
     available:"Доступна версия " + version + ". Закройте настройки и нажмите «Обновить».",
     full:"Для версии " + version + " нужен полный установщик. Нажмите «Обновить».",
     saved:"Установщик сохранён в загрузках. Перед запуском проверьте подпись издателя.",
@@ -37,6 +38,7 @@ export function UpdateSettings() {
   return <>
     <div className="settings-section-title">Обновления Kernel</div>
     <div className="settings-hint" role="status">{status}</div>
+    {phase === "notice" && <button className="btn btn-ghost btn-sm" onClick={()=>void api.update("open")}>{tagOnly ? "Открыть тег" : "Открыть релиз"}</button>}
     {phase !== "disabled" && <button type="button" className="btn btn-ghost btn-sm"
       disabled={["checking","downloading","ready"].includes(phase)}
       onClick={()=>void api.update("check")}>Проверить обновления</button>}
@@ -56,11 +58,15 @@ export function ReleaseButton({open, setOpen, running}: {
   const failed = phase === "rollback" || phase === "error";
   return <div className="kernel-release" onKeyDown={event => { if (event.key === "Escape") setOpen(false); }}>
     <button className="release-action" aria-expanded={open} onClick={() => setOpen(!open)}>
-      {loading ? (percent === undefined ? "Загрузка…" : percent + "%") : failed ? "Обновление · !" : phase === "checking" ? "Проверка…" : "Обновить"} <ArrowDown size={14}/>
+      {loading ? (percent === undefined ? "Загрузка…" : percent + "%") : failed ? "Обновление · !" : phase === "checking" ? "Проверка…" : phase === "notice" ? (state.tagOnly ? "Тег " : state.preview ? "Тестовая " : "Обновить до ") + version : "Обновить"} <ArrowDown size={14}/>
     </button>
     {open && <section role="dialog" aria-label="Обновление Kernel">
       <button className="icon-btn" style={{float:"right"}} aria-label="Отложить" onClick={() => setOpen(false)}><X size={16}/></button>
       <strong>Kernel {version}</strong>
+      {phase === "notice" && state.tagOnly && <><p>Тег уже есть на GitHub. Релиз ещё не опубликован, устанавливать пока нечего.</p>
+        <button className="release-action" onClick={() => void api.update("check")}>Проверить ещё раз</button></>}
+      {phase === "notice" && !state.tagOnly && <><p>{state.preview && "Тестовая версия. "}Обновление доступно на GitHub. Скачайте и установите его вручную.</p>
+        <button className="release-action" onClick={() => void api.update("open")}>Открыть релиз</button></>}
       {notes && <p>{notes}</p>}
       {failed && <><p>{phase === "rollback" ? "Не удалось установить обновление. Сохранена прежняя версия." :
         "Не удалось загрузить или проверить обновление. Установка отменена."}</p>

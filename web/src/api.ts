@@ -162,6 +162,9 @@ export const api = {
       method: "POST",
       body: JSON.stringify(input),
     }),
+  basaltStatus: () => request<{status:string}>("/api/basalt/status"),
+  modelEngine: (id:string) => request<{gpu?:string;label?:string;installed:boolean;bits:number|null;canConvert:boolean}>(
+    "/api/models/"+encodeURIComponent(id)+"/engine"),
   updateModel: (id: string, patch: Partial<ModelConfig>) =>
     request<{ model: ModelConfig; models: ModelConfig[] }>(`/api/models/${id}`, {
       method: "PATCH",

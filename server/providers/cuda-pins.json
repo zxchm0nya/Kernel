@@ -1,0 +1,32 @@
+{
+  "cuda_nvcc": [
+    "13.3.33",
+    "8fed1ab69ed4e637ad76baff572579630674df9ff02570777800782ee5bdfbc5",
+    "93b098bda4a562ebf3541523ce82adc43f106a81dcf28bcbf8f0d8e093d1c66f"
+  ],
+  "libnvvm": [
+    "13.3.33",
+    "e8e48fcceb3ffeb3e421f29fc40252580c6dfd2a841bea3490782233048a5f00",
+    "fc9c1fd5844e44c0e5eeb051378c1b13cf0e3bb3fe4966d5103c38885424f802"
+  ],
+  "cuda_crt": [
+    "13.3.33",
+    "752c528281a06a0ddf89237d760ffd6acde1b9cd59efc35803c2591127ef55f0",
+    "4755d36d24c6ef7697a2d3e1dbb23c4562c9c0d97d48390d4cbd8ab32dec5b5f"
+  ],
+  "cccl": [
+    "13.3.3.3.1",
+    "607dcfca31da168171fbdae5b7096ade646c4c2b1e0ff2899077dde0ccbdd6fb",
+    "67746da12f16229ac4ebde78ce7895e42b069d1d3e2ae2d2d25f90bc43679d68"
+  ],
+  "cuda_cudart": [
+    "13.3.29",
+    "1feb7dd266813ffe8dbc24e115183a5ac35a4795c8d34aca0df85ab616b64d9c",
+    "1e59c4888267d27ba1a9bd0f3669a6439db1334a96e754cd9013c7c73e18dc9d"
+  ],
+  "libcublas": [
+    "13.5.1.27",
+    "c946e1c825e05895747a95ed4fee18030b08052c09783b9b7b19818fd2e31f58",
+    "35a898360520d6101ffcaf36c0d04496b54d4fc2afb82f7fce44218c54513808"
+  ]
+}

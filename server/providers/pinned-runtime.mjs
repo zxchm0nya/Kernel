@@ -72,7 +72,7 @@ export async function extractVerified(file,archive,dir) {
     for await (const entry of zip.eachEntry()) {
       const name=entry.fileName;
       check(/^[a-zA-Z0-9_-]+(?:\.(?:dll|exe))?$/.test(name));
-      if (name.endsWith(".exe") && name!=="llama-server.exe") continue;
+      if (name.endsWith(".exe") && !remaining.has(name)) continue;
       check(remaining.delete(name) && !entry.isEncrypted() && [0,8].includes(entry.externalFileAttributes>>>28));
       const [size,digest]=archive.files[name];
       check(entry.uncompressedSize===size);

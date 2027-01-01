@@ -21,6 +21,8 @@ import type { Attachment, UploadProgress, ModelConfig, PermissionMode } from "..
 import { AttachmentCard } from "./AttachmentCard";
 import { cn, folderName, formatBytes } from "../utils";
 import { providerIcon } from "./icons";
+import { api } from "../api";
+import { useBasaltStatus } from "./useBasaltStatus";
 import { Spinner } from "./ui";
 
 function ggufFileName(modelPath?: string) {
@@ -33,6 +35,7 @@ function ggufFileName(modelPath?: string) {
 }
 
 interface ModelMenuProps {
+  onPrecision: (id:string,enabled:boolean,pack?:string) => Promise<void>;
   models: ModelConfig[];
   selectedId: string | null;
   disabled?: boolean;
@@ -42,6 +45,7 @@ interface ModelMenuProps {
 }
 
 function ModelMenu({
+  onPrecision,
   models,
   selectedId,
   disabled,
@@ -51,7 +55,36 @@ function ModelMenu({
 }: ModelMenuProps) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  const selected = models.find((model) => model.id === selectedId) ?? null;
+  const selected = models.find((model) => model.id === selectedId) ?? models[0];
+  const [engine,setEngine] = useState<Awaited<ReturnType<typeof api.modelEngine>>>();
+  const [preparing,setPreparing] = useState("");
+  const progress = useBasaltStatus(preparing==="Подготовка Basalt…");
+  const [failure,setFailure] = useState("");
+  const embedded = selected?.provider === "llamacpp";
+  const nativePack = /\.basalt$/i.test(selected?.modelPath || "");
+  const pack = selected?.fourBit && selected.basaltPath;
+  const using = nativePack || pack ? engine?.label || "Basalt" : "llama.cpp";
+  const fixed = engine?.bits === 4 || engine?.bits === 3;
+  useEffect(() => {
+    setEngine(undefined);
+    setFailure("");
+    if (!embedded) return;
+    let active = true;
+    void api.modelEngine(selected.id).then(value=>{if(active)setEngine(value);})
+      .catch(()=>{if(active)setFailure("Не удалось проверить движок.");});
+    return () => {active=false;};
+  },[selected?.id,selected?.modelPath,selected?.basaltPath,embedded]);
+  const change = async (enable:boolean, file?:string) => {
+    setFailure("");
+    setPreparing(!enable ? "Смена режима…" : (file ?? selected.basaltPath) ? "Подготовка Basalt…" : "Подготовка Q4…");
+    try { await onPrecision(selected.id,enable,file); }
+    catch (err) { setFailure(err instanceof Error ? err.message : "Не удалось изменить режим."); }
+    finally { setPreparing(""); }
+  };
+  const choosePack = async () => {
+    const file = await window.forgeDesktop?.selectModelFile("basalt");
+    if (file) await change(true,file);
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -90,7 +123,8 @@ function ModelMenu({
         title="Выбрать модель"
       >
         {Icon ? <Icon size={14} /> : null}
-        <span className="model-btn-label">{selected?.label || "Выберите модель"}</span>
+        <span className="model-btn-label">{selected?.label || "Выберите модель"}{embedded && (preparing ? " · "+preparing :
+          (selected.fourBit || engine?.bits===4 ? " · Q4" : "") + (nativePack || pack ? " · "+using : ""))}</span>
         <ChevronDown size={13} className="chev" />
       </button>
       {open ? (
@@ -116,7 +150,7 @@ function ModelMenu({
                     <span className="model-item-name">{model.label}</span>
                     <span className="model-item-meta">
                       {model.provider === "llamacpp"
-                        ? `Встроенный llama.cpp · ${ggufFileName(model.modelPath) || "GGUF не выбран"}`
+                        ? (model.fourBit && model.basaltPath || /\.basalt$/i.test(model.modelPath || "") ? "Basalt" : "llama.cpp") + " · " + (ggufFileName(model.fourBit && model.basaltPath || model.modelPath) || "Файл не выбран")
                         : `${
                             model.provider === "ollama"
                               ? "Ollama"
@@ -131,6 +165,22 @@ function ModelMenu({
               );
             })}
           </div>
+          {embedded && <div className="model-precision">
+            <button type="button" role="switch" aria-label="4 бита" aria-checked={!!selected.fourBit || engine?.bits===4}
+              disabled={!!preparing || !engine || (!selected.fourBit && (fixed || (!selected.basaltPath && (nativePack ? !engine.label || !window.forgeDesktop?.selectModelFile : !engine.canConvert))))}
+              onClick={() => nativePack && !selected.basaltPath && !selected.fourBit ? void choosePack() : void change(!selected.fourBit)}>
+              <span>4 бита · {using}</span><i/>
+            </button>
+            <small>{engine?.label ? engine.gpu+" · "+engine.label+(engine.installed ? "" : " · автоустановка при выборе пакета") : engine ? "Совместимая NVIDIA не обнаружена" : "Проверка GPU…"}</small>
+            <small role="status">{progress || preparing || (selected.fourBit ? (pack ? ggufFileName(pack) : "Копия Q4_K_M · оригинал сохранён") :
+              fixed ? (engine?.bits === 4 ? "Исходный файл уже Q4" : "Исходный файл меньше 4 бит") :
+              selected.basaltPath ? "При включении — "+ggufFileName(selected.basaltPath) :
+              nativePack ? "Выберите Q4-пакет этой же модели" : engine?.canConvert ? "Создаст копию GGUF. Возможна потеря качества." : "Для GGUF выберите готовую модель Q4")}</small>
+            {engine?.label && window.forgeDesktop?.selectModelFile && !fixed &&
+              <button type="button" className="model-pack" disabled={!!preparing} onClick={()=>void choosePack()}>Выбрать пакет Basalt Q4…</button>}
+            {selected.basaltPath && <button type="button" className="model-pack" disabled={!!preparing} onClick={()=>void change(false,"")}>Отвязать пакет</button>}
+            {failure && <small role="alert">{failure}</small>}
+          </div>}
           <div className="model-popover-foot">
             <button type="button" className="model-foot-btn" onClick={onAdd}>
               <Plus size={14} /> Добавить модель
@@ -265,6 +315,7 @@ interface ComposerProps {
   onAttachFiles: (files: File[]) => void;
   onRemoveAttachment: (id: string) => void;
   onSelectModel: (id: string) => void;
+  onPrecision: ModelMenuProps["onPrecision"];
   onAddModel: () => void;
   onManageModels: () => void;
   onOpenSkills: () => void;
@@ -291,6 +342,7 @@ export function Composer({
   onAttachFiles,
   onRemoveAttachment,
   onSelectModel,
+  onPrecision,
   onAddModel,
   onManageModels,
   onOpenSkills, shellEnabled, onOpenTools,
@@ -481,6 +533,7 @@ export function Composer({
               selectedId={selectedModelId}
               disabled={running}
               onSelect={onSelectModel}
+              onPrecision={onPrecision}
               onAdd={onAddModel}
               onManage={onManageModels}
             />

@@ -306,11 +306,12 @@ async function createWindow() {
     });
     notification.show();
   });
-  ipcMain.handle("forge:select-model-file", async (event) => {
-    if (event.sender !== window?.webContents) return null;
+  ipcMain.handle("forge:select-model-file", async (event, pack) => {
+    if (!trusted(event)) return null;
     const result = await dialog.showOpenDialog(window, {
       properties: ["openFile"],
-      filters: [{ name: "GGUF model", extensions: ["gguf"] }],
+      filters: pack === "basalt" ? [{ name:"Basalt Q4",extensions:["basalt"] }] :
+        [{ name: "GGUF / Basalt", extensions: ["gguf","basalt"] }],
     });
     return result.canceled ? null : result.filePaths[0] || null;
   });

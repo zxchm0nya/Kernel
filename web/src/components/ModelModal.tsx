@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Download, FolderOpen, Plus, Search } from "lucide-react";
 import { api } from "../api";
+import { useBasaltStatus } from "./useBasaltStatus";
 import type {
   DiscoveredModel,
   ModelConfig,
@@ -82,6 +83,8 @@ export function ModelModal({ open, editing, providers, onClose, onSubmit }: Mode
   const [imageDetectMessage, setImageDetectMessage] = useState("");
   const [discoverError, setDiscoverError] = useState("");
   const [saving, setSaving] = useState(false);
+  const installing = saving && /\.basalt$/i.test(form.modelPath);
+  const progress = useBasaltStatus(installing);
   const [error, setError] = useState("");
   const [pullModel, setPullModel] = useState("");
   const [pulling, setPulling] = useState(false);
@@ -312,16 +315,16 @@ export function ModelModal({ open, editing, providers, onClose, onSubmit }: Mode
     if (form.provider === "llamacpp") {
       const modelPath = form.modelPath.trim();
       if (!modelPath) {
-        setError("Выберите файл модели в формате GGUF (.gguf).");
+        setError("Выберите файл GGUF или Basalt.");
         return;
       }
-      if (!/\.gguf$/i.test(modelPath)) {
-        setError("Файл модели должен иметь расширение .gguf.");
+      if (!/\.(gguf|basalt)$/i.test(modelPath)) {
+        setError("Файл модели должен иметь расширение .gguf или .basalt.");
         return;
       }
       if (!model) {
         model =
-          modelPath.split(/[\\/]/).pop()?.replace(/\.gguf$/i, "").trim() || "";
+          modelPath.split(/[\\/]/).pop()?.replace(/\.(gguf|basalt)$/i, "").trim() || "";
       }
     }
     if (!model) {
@@ -360,7 +363,7 @@ export function ModelModal({ open, editing, providers, onClose, onSubmit }: Mode
       title={editing ? "Изменить модель" : "Новая модель"}
       subtitle={
         form.provider === "llamacpp"
-          ? "Forge запустит выбранный GGUF через встроенный llama.cpp."
+          ? "Kernel выберет движок по формату модели и видеокарте."
           : "Подключите локальный сервер моделей. Ключ нужен не всегда."
       }
       width={580}
@@ -371,7 +374,7 @@ export function ModelModal({ open, editing, providers, onClose, onSubmit }: Mode
           </button>
           <button type="button" className="btn btn-primary" onClick={submit} disabled={saving || pulling}>
             {saving ? <Spinner size={14} /> : null}
-            {editing ? "Сохранить" : "Добавить модель"}
+            {installing ? progress || "Подготовка Basalt…" : editing ? "Сохранить" : "Добавить модель"}
           </button>
         </>
       }
@@ -403,7 +406,7 @@ export function ModelModal({ open, editing, providers, onClose, onSubmit }: Mode
             <input
               value={form.modelPath}
               onChange={(event) => update("modelPath", event.target.value)}
-              placeholder="Полный путь к файлу .gguf"
+              placeholder="Путь к .gguf или .basalt"
               spellCheck={false}
             />
             <button
@@ -419,20 +422,20 @@ export function ModelModal({ open, editing, providers, onClose, onSubmit }: Mode
                 const selected = await window.forgeDesktop.selectModelFile();
                 if (!selected) return;
                 update("modelPath", selected);
-                const filename = selected.split(/[\\/]/).pop()?.replace(/\.gguf$/i, "") || "";
+                const filename = selected.split(/[\\/]/).pop()?.replace(/\.(gguf|basalt)$/i, "") || "";
                 if (!form.model.trim()) update("model", filename);
                 if (!form.label.trim()) update("label", filename);
               }}
             >
               <FolderOpen size={13} />
-              Выбрать GGUF
+              Выбрать файл
             </button>
           </div>
           {!form.modelPath.trim() ? (
             <div className="inline-error">Файл не выбран — модель не запустится.</div>
           ) : null}
           <div className="field-hint">
-            Скачайте чат-модель в формате .gguf (например, с Hugging Face) и выберите файл.
+            При добавлении .basalt Kernel сам установит Basalt Blackwell (RTX 50) или Basalt Ampere (RTX 30). Для .gguf используется llama.cpp.{" "}
             Embedding-модели (embed/rerank) для чата не подходят. {window.forgeDesktop?.platform === "darwin"
               ? "Движок llama.cpp входит в приложение для Mac."
               : "При первом запуске Kernel автоматически скачает движок llama.cpp."}

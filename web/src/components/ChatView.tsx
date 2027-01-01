@@ -235,6 +235,7 @@ interface ChatViewProps {
   onSend: (onAccepted?: (threadId: string) => void) => void;
   onStop: () => void;
   onSelectModel: (id: string) => void;
+  onPrecision: (id:string,enabled:boolean,pack?:string) => Promise<void>;
   onAddModel: () => void;
   onManageModels: () => void;
   onOpenSkills: () => void;
@@ -275,6 +276,7 @@ export function ChatView({
   onSend,
   onStop,
   onSelectModel,
+  onPrecision,
   onAddModel,
   onManageModels,
   onOpenSkills, onOpenTools, overlayOpen, activePage,
@@ -841,6 +843,7 @@ export function ChatView({
           skillsEnabled={skillsEnabled}
           focusKey={`${thread?.id || "new"}:${focusTick}`}
           onSelectModel={onSelectModel}
+          onPrecision={onPrecision}
           onAddModel={onAddModel}
           onManageModels={onManageModels}
           onOpenSkills={onOpenSkills}

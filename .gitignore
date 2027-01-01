@@ -3,6 +3,8 @@ dist/
 data/
 workspace/
 release/
+/publish/
+*.basalt
 .npm-cache/
 .electron-cache/
 .local-appdata/

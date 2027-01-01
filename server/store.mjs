@@ -1,5 +1,7 @@
 import {protectSettings,unlockSettings,publicProfile} from "./profile-security.mjs";
 import { checkSkillDirectory, readSkillFolder, safeSkillPath, validateSkillPackageFiles } from "./skill-packages.mjs";
+import { checkPack, detectBasalt } from "./providers/basalt.mjs";
+import { precision, q4Copy } from "./providers/quantize.mjs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -109,13 +111,17 @@ function isEmbeddingModelName(value) {
 function modelNameFromPath(modelPath) {
   return path
     .basename(String(modelPath || ""))
-    .replace(/\.gguf$/i, "")
+    .replace(/\.(gguf|basalt)$/i, "")
     .trim()
     .slice(0, 80);
 }
 
-async function assertGgufFile(filePath) {
+async function assertLocalFile(filePath) {
   const value = String(filePath || "").trim();
+  if (/\.basalt$/i.test(value)) {
+    try { return await checkPack(value,await detectBasalt()); }
+    catch (err) { throw badRequest(err.message); }
+  }
   if (!value) throw badRequest("Выберите файл модели в формате GGUF (.gguf).");
   if (!/\.gguf$/i.test(value)) {
     throw badRequest("Файл модели должен иметь расширение .gguf.");
@@ -331,7 +337,7 @@ export async function addModel(input) {
   let modelName = String(input.model || "").trim();
 
   if (provider === "llamacpp") {
-    await assertGgufFile(modelPath);
+    await assertLocalFile(modelPath);
     if (!modelName || isEmbeddingModelName(modelName)) modelName = modelNameFromPath(modelPath);
   }
   if (!modelName) throw badRequest("Укажите название модели");
@@ -381,7 +387,24 @@ export async function updateModel(id, patch) {
   }
 
   if (model.provider === "llamacpp") {
-    await assertGgufFile(model.modelPath);
+    if (model.modelPath !== original.modelPath || original.provider !== model.provider) {
+      delete model.fourBit;
+      delete model.basaltPath;
+    }
+    if (patch.fourBit !== false || patch.modelPath !== undefined || patch.provider !== undefined) await assertLocalFile(model.modelPath);
+    if (typeof patch.fourBit === "boolean") {
+      model.fourBit = patch.fourBit;
+      if (typeof patch.basaltPath === "string") model.basaltPath = patch.basaltPath.trim();
+      if (model.fourBit) {
+        try {
+          if (model.basaltPath) await checkPack(model.basaltPath,await detectBasalt(),true);
+          else if (/\.basalt$/i.test(model.modelPath)) {
+            if (precision(model.modelPath)!==4) throw Error("Выберите отдельный пакет Basalt Q4.");
+          } else await q4Copy(DATA_DIR,model.modelPath);
+        } catch (error) { throw badRequest(error.message); }
+        if (settings !== await loadSettings() || settings.models.find(m=>m.id===id)!==original) throw badRequest("Профиль изменён. Повторите выбор.");
+      }
+    }
     model.baseUrl = "";
     model.vision = false;
     model.imageGenerationModel = "";
@@ -389,6 +412,8 @@ export async function updateModel(id, patch) {
       model.model = modelNameFromPath(model.modelPath);
     }
   } else {
+    delete model.fourBit;
+    delete model.basaltPath;
     if (! ["openai", "lmstudio"].includes(model.provider)) model.imageGenerationModel = "";
     model.baseUrl = String(model.baseUrl || "").trim().replace(/\/+$/, "");
     model.modelPath = "";

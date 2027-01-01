@@ -21,7 +21,7 @@ contextBridge.exposeInMainWorld("forgeDesktop", {
   selectSkillFolder: () => ipcRenderer.invoke("kernel:skill-folder"),
   selectDirectory: (defaultPath) => ipcRenderer.invoke("forge:select-directory", defaultPath),
   notifyBackground: (payload) => ipcRenderer.send("forge:notify-background", payload),
-  selectModelFile: () => ipcRenderer.invoke("forge:select-model-file"),
+  selectModelFile: pack => ipcRenderer.invoke("forge:select-model-file",pack),
   account: (action, input) => ipcRenderer.invoke("kernel:account", action, input),
   readPreference: key => ipcRenderer.sendSync("kernel:read", key),
   writePreference: (key, value) => ipcRenderer.send("kernel:write", key, value),
