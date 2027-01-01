@@ -56,9 +56,16 @@ def build(work):
     ninja = shutil.which("ninja", path=env["PATH"])
     if not ninja:
         raise RuntimeError("Ninja is required for packaging")
-    subprocess.run(["cmake", "-S", source, "-B", work / "build", "-G", "Ninja", "-DCMAKE_MAKE_PROGRAM="+ninja, "-DCMAKE_BUILD_TYPE=Release",
-                    "-DCMAKE_CUDA_ARCHITECTURES=86", "-DBUILD_TESTING=OFF", "-DCUDAToolkit_ROOT=" + str(cuda),
-                    "-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded"], env=env, check=True)
+    configure = ["cmake", "--fresh", "-S", source, "-B", work / "build", "-G", "Ninja",
+                 "-DCMAKE_MAKE_PROGRAM="+ninja, "-DCMAKE_BUILD_TYPE=Release",
+                 "-DCMAKE_CUDA_ARCHITECTURES=86", "-DBUILD_TESTING=OFF",
+                 "-DCUDAToolkit_ROOT=" + str(cuda), "-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded"]
+    for attempt in range(3):
+        result = subprocess.run(configure, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        sys.stdout.buffer.write(result.stdout)
+        if result.returncode == 0 or b"0xc0000005" not in result.stdout.lower():
+            break
+    result.check_returncode()
     for jobs in ("3","2","1","1"):
         # Ninja retains completed objects if the host compiler runs out of resources.
         result = subprocess.run(["cmake", "--build", work / "build", "--target", "basalt", "-j", jobs, "--", "-k", "0"], env=env)
